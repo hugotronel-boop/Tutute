@@ -491,32 +491,65 @@
     }
   }
   function drawPlayer(sx, syb, moving){
+    ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    var s = Math.sin(phase), bob = moving ? Math.abs(s)*1.4*S : 0;
     ctx.font = 'bold ' + fs + 'px ' + FONT;
-    // jambes
-    var L = '|', R = '|';
-    if (moving){ if (s > .55){ L = '/'; R = '|'; } else if (s < -.55){ L = '|'; R = '\\'; } else if (s > 0){ L = '/'; R = '\\'; } else { L = '\\'; R = '/'; } }
-    ctx.fillStyle = 'rgb(90,110,150)';
-    ctx.fillText(L, sx - cw*.45, syb);
-    ctx.fillText(R, sx + cw*.45, syb);
-    // torse et bras
-    ctx.fillStyle = 'rgb(210,90,70)';
-    ctx.fillText('#', sx, syb - chh + bob*-1 + 0);
-    ctx.fillStyle = 'rgb(235,215,190)';
-    var sw = moving ? s*1.2 : 0;
-    ctx.fillText('/', sx - cw*.85, syb - chh + sw*S + bob*-1);
-    ctx.fillText('\\', sx + cw*.85, syb - chh - sw*S + bob*-1);
-    // tête et chapeau
-    ctx.fillStyle = 'rgb(245,225,200)';
-    ctx.fillText('O', sx, syb - 2*chh - bob);
-    ctx.fillStyle = 'rgb(150,100,60)';
-    ctx.fillText('_', sx, syb - 2.75*chh - bob);
-    // lanterne
-    var right = Math.cos(face) >= 0, lx = sx + (right ? 1 : -1)*cw*1.5, ly = syb - chh*.45 + Math.sin(phase*.5)*1.2*S;
-    ctx.fillStyle = 'rgb(255,205,110)';
-    ctx.fillText('*', lx, ly);
-    return [lx, ly];
+    var s = Math.sin(phase), bob = moving ? Math.abs(s)*1.5*S : 0;
+    var step = moving ? s*1.35*S : 0, y = syb - bob;
+    function glyph(ch, x, yy, color, alpha){
+      ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.fillStyle = color;
+      ctx.fillText(ch, sx + x*cw, y + yy*chh);
+    }
+    // Ombre au sol.
+    ctx.globalAlpha = .38; ctx.fillStyle = 'rgb(12,20,18)';
+    ctx.fillText(' .:::::. ', sx, syb + chh*.25); ctx.globalAlpha = 1;
+    // Bottes et jambes.
+    glyph('/', -.8, -.35 + step/(chh||1)*.25, 'rgb(65,75,105)');
+    glyph('|', -.35, -.35 - step/(chh||1)*.2, 'rgb(105,125,165)');
+    glyph('|', .35, -.35 + step/(chh||1)*.2, 'rgb(75,90,125)');
+    glyph(']', .8, -.35 - step/(chh||1)*.25, 'rgb(45,55,85)');
+    glyph('▟', -.55, .15 + step/(chh||1)*.25, 'rgb(35,38,48)');
+    glyph('▙', .55, .15 - step/(chh||1)*.25, 'rgb(25,29,39)');
+    // Veste en volume avec plusieurs niveaux d'ombre.
+    glyph('.', -1.15, -1.45, 'rgb(115,55,48)');
+    glyph('/', -.8, -1.45, 'rgb(175,75,62)');
+    glyph('#', -.35, -1.45, 'rgb(225,105,78)');
+    glyph('#', .35, -1.45, 'rgb(190,75,62)');
+    glyph(']', .8, -1.45, 'rgb(105,48,48)');
+    glyph('|', -1.05, -.85, 'rgb(130,62,54)');
+    glyph('▓', -.35, -.85, 'rgb(205,83,65)');
+    glyph('▒', .35, -.85, 'rgb(155,62,55)');
+    glyph('|', 1.05, -.85, 'rgb(90,45,48)');
+    glyph('·', 0, -.85, 'rgb(255,205,145)');
+    // Bras animés.
+    var armSwing = moving ? s*.65 : 0;
+    glyph('/', -1.45, -1.25 + armSwing, 'rgb(190,115,85)');
+    glyph('[', 1.45, -1.25 - armSwing, 'rgb(135,75,62)');
+    glyph('o', -1.5, -.65 + armSwing, 'rgb(235,190,155)');
+    glyph('o', 1.5, -.65 - armSwing, 'rgb(190,145,115)');
+    // Tête ASCII ombrée.
+    glyph('|', 0, -1.9, 'rgb(175,115,88)');
+    glyph('.', -1, -2.55, 'rgb(95,65,48)');
+    glyph('(', -.55, -2.55, 'rgb(190,145,112)');
+    glyph('O', 0, -2.55, 'rgb(250,220,185)');
+    glyph(')', .55, -2.55, 'rgb(170,120,92)');
+    glyph('.', 1, -2.55, 'rgb(95,65,48)');
+    glyph('/', -.55, -3.05, 'rgb(80,55,43)');
+    glyph('_', 0, -3.05, 'rgb(125,82,52)');
+    glyph(']', .55, -3.05, 'rgb(165,112,65)');
+    var look = Math.cos(face) >= 0 ? .25 : -.25;
+    glyph('.', look, -2.5, 'rgb(75,55,45)');
+    glyph('`', 0, -2.25, 'rgb(255,238,215)', .9);
+    // Lanterne lumineuse.
+    var right = Math.cos(face) >= 0;
+    var lx = sx + (right ? 2.15 : -2.15)*cw;
+    var ly = y - chh*.8 + Math.sin(phase*.5)*1.2*S;
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .28;
+    ctx.fillStyle = 'rgb(255,180,75)'; ctx.beginPath(); ctx.arc(lx, ly, 7*S, 0, Math.PI*2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    glyph('*', (right ? 2.15 : -2.15), (ly-y)/chh, 'rgb(255,225,135)');
+    glyph('|', (right ? 2.15 : -2.15), (ly-y)/chh + .45, 'rgb(180,130,75)');
+    ctx.restore(); return [lx, ly];
   }
 
   // ---------- boucle ----------
