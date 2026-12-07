@@ -7,11 +7,28 @@
 <style>
   :root { color-scheme: dark; }
   html,body { margin:0; height:100%; background:#000; overflow:hidden; }
-  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }\n  #tiltUI{position:fixed;z-index:5;top:calc(env(safe-area-inset-top) + 12px);right:12px;font:13px system-ui,sans-serif;color:#fff}
+  #tiltToggle{border:1px solid #ffffff55;border-radius:999px;background:#171b20dd;color:#fff;padding:10px 13px;font-weight:600;backdrop-filter:blur(8px)}
+  #tiltPanel{display:none;margin-top:8px;padding:12px;width:210px;border:1px solid #ffffff33;border-radius:14px;background:#111d;color:#fff;backdrop-filter:blur(12px)}
+  #tiltPanel.open{display:block}
+  #tiltPanel button{border:1px solid #ffffff44;border-radius:9px;background:#ffffff18;color:#fff;padding:8px 10px}
+  #tiltPanel input{width:100%;accent-color:#b9e6d4}
+  #tiltStatus{display:block;margin:8px 0;color:#ddd;line-height:1.35}
+
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="tiltUI">
+  <button id="tiltToggle" type="button">Pivot : désactivé</button>
+  <div id="tiltPanel">
+    <strong>Caméra – pivot</strong>
+    <span id="tiltStatus">Active le pivot pour utiliser le gyroscope.</span>
+    <label for="tiltSensitivity">Sensibilité</label>
+    <input id="tiltSensitivity" type="range" min="6" max="30" value="14">
+    <button id="tiltCenter" type="button">Recentrer la vue</button>
+  </div>
+</div>
 <script>
 (function(){
   var c = document.getElementById('c'), ctx = c.getContext('2d');
@@ -24,7 +41,31 @@
   var lmc, lm, glowWarm, glowCyan, TE = 0, TM = 0;
   var toast = {txt:'', t:0}, lastBiome = '', lastToast = -10, hint = 8, flockTimer = 12;
   var P = {}, SUN = [0,-.5,.8], SUNS = [0,-.3,.9], SX = 0, SY = 0;
-  var tiltAsked = false, rawX = 0, rawY = 0, bgx = 0, bgy = 0, haveRaw = false, TX = 0, TY = 0, tgx = 0, tgy = 0, pf = 1, KP = .35, tiltHint = 0;
+  var tiltAsked = false, tiltEnabled = false, tiltPermission = 'unknown', tiltSensitivity = 14;
+  var rawX = 0, rawY = 0, bgx = 0, bgy = 0, haveRaw = false, TX = 0, TY = 0, tgx = 0, tgy = 0, pf = 1, KP = .35, tiltHint = 0;
+  var tiltToggle = document.getElementById('tiltToggle');
+  var tiltPanel = document.getElementById('tiltPanel');
+  var tiltStatus = document.getElementById('tiltStatus');
+  function updateTiltUI(){
+    tiltToggle.textContent = tiltEnabled ? 'Pivot : activé ✓' : 'Pivot : désactivé';
+    tiltStatus.textContent = tiltEnabled ? 'Gyroscope actif. Incline doucement ton iPhone pour regarder autour.' :
+      (tiltPermission === 'denied' ? 'Autorisation refusée. Vérifie les réglages de Safari puis réessaie.' :
+      'Active le pivot pour autoriser le gyroscope.');
+  }
+  tiltToggle.addEventListener('click', function(e){
+    e.stopPropagation();
+    tiltPanel.classList.toggle('open');
+    if (!tiltEnabled) enableTilt();
+  });
+  document.getElementById('tiltSensitivity').addEventListener('input', function(e){
+    tiltSensitivity = Number(e.target.value) || 14;
+  });
+  document.getElementById('tiltCenter').addEventListener('click', function(e){
+    e.stopPropagation();
+    if (haveRaw){ bgx = rawX; bgy = rawY; }
+    TX = TY = tgx = tgy = 0;
+    tiltStatus.textContent = 'Vue recentrée. Incline ton téléphone pour regarder autour.';
+  });
 
   function rnd(a,b){ return a + Math.random()*(b-a); }
   function clamp(v,a,b){ return v < a ? a : (v > b ? b : v); }
@@ -287,7 +328,7 @@
 
   // ---------- inclinaison du téléphone : on regarde autour ----------
   function onOri(e){
-    if (e.gamma == null || e.beta == null) return;
+    if (!tiltEnabled || e.gamma == null || e.beta == null) return;
     var ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
     ang = ((ang % 360) + 360) % 360;
     var gx, gy;
@@ -299,17 +340,41 @@
     if (!haveRaw){ haveRaw = true; bgx = gx; bgy = gy; tiltHint = 7; }
   }
   function enableTilt(){
-    if (tiltAsked) return;
-    tiltAsked = true;
+    if (tiltEnabled) return;
     try {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
-        DeviceOrientationEvent.requestPermission().then(function(r){
-          if (r === 'granted') window.addEventListener('deviceorientation', onOri);
-        }).catch(function(){});
-      } else window.addEventListener('deviceorientation', onOri);
-    } catch (err) {}
+      if (typeof DeviceOrientationEvent === 'undefined'){
+        tiltPermission = 'denied';
+        tiltStatus.textContent = 'Ce navigateur ne donne pas accès au gyroscope. Ouvre le jeu dans Safari.';
+        updateTiltUI();
+        return;
+      }
+      var permissionRequest = (typeof DeviceOrientationEvent.requestPermission === 'function')
+        ? DeviceOrientationEvent.requestPermission() : Promise.resolve('granted');
+      permissionRequest.then(function(r){
+        if (r === 'granted'){
+          tiltPermission = 'granted';
+          tiltEnabled = true;
+          haveRaw = false;
+          window.addEventListener('deviceorientation', onOri);
+          tiltStatus.textContent = 'Autorisé ! Incline ton iPhone pour regarder autour.';
+          tiltHint = 7;
+        } else {
+          tiltPermission = 'denied';
+          tiltStatus.textContent = 'Autorisation refusée. Vérifie les réglages de Safari puis réessaie.';
+        }
+        updateTiltUI();
+      }).catch(function(){
+        tiltPermission = 'denied';
+        tiltStatus.textContent = 'Impossible d’obtenir le gyroscope. Vérifie les réglages de Safari.';
+        updateTiltUI();
+      });
+    } catch (err) {
+      tiltPermission = 'denied';
+      tiltStatus.textContent = 'Erreur d’accès au gyroscope. Ouvre le jeu dans Safari en HTTPS.';
+      updateTiltUI();
+    }
   }
-  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') enableTilt();
+  updateTiltUI();
 
   // ---------- éclairage ----------
   function shadeSphere(nx, ny, nz){
@@ -503,7 +568,7 @@
     // repères de vue
     if (haveRaw){
       bgx += (rawX - bgx)*Math.min(1, dt*.18); bgy += (rawY - bgy)*Math.min(1, dt*.18);
-      tgx = clamp((rawX - bgx)/14, -1, 1); tgy = clamp((rawY - bgy)/16, -1, 1);
+      tgx = clamp((rawX - bgx)/tiltSensitivity, -1, 1); tgy = clamp((rawY - bgy)/(tiltSensitivity + 2), -1, 1);
     }
     TX += (tgx - TX)*Math.min(1, dt*8); TY += (tgy - TY)*Math.min(1, dt*8);
     pf = 1 + TY*.4;
