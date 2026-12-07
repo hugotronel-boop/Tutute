@@ -810,9 +810,6 @@
       if (catchDx*catchDx + catchDy*catchDy < Math.pow(19*S, 2)){
         bflies.splice(i,1);
         caughtButterflies++;
-        toast.txt = 'Papillon attrapé !';
-        toast.t = 1.8;
-        lastToast = t;
         continue;
       }
       toScreen(bf.x, bf.y, chh*(1.2 + Math.sin(t*2 + bf.ph)*.4), left, top);
