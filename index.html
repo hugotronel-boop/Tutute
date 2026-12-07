@@ -55,7 +55,13 @@
   tiltToggle.addEventListener('click', function(e){
     e.stopPropagation();
     tiltPanel.classList.toggle('open');
-    if (!tiltEnabled) enableTilt();
+    if (tiltEnabled){
+      tiltEnabled = false;
+      window.removeEventListener('deviceorientation', onOri);
+      tgx = tgy = TX = TY = 0;
+      tiltStatus.textContent = 'Pivot désactivé.';
+      updateTiltUI();
+    } else enableTilt();
   });
   document.getElementById('tiltSensitivity').addEventListener('input', function(e){
     tiltSensitivity = Number(e.target.value) || 14;
