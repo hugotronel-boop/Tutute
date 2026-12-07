@@ -37,7 +37,7 @@
   var HK = 6, WL = -.3, EX = 10;
   var chunks = new Map(), lastKey = -1, lastChunk = null;
   var px = 0, py = 0, camX = 0, camY = 0, camLift = 0, face = 0, phase = 0, moveAcc = 0, t = 0, last = performance.now(), tod = .36;
-  var foot = [], ripples = [], flies = [], bflies = [], flocks = [], smoke = [], keys = {}, joy = null, mag = 0, caughtButterflies = 0;
+  var foot = [], ripples = [], flies = [], bflies = [], critters = [], flocks = [], smoke = [], keys = {}, joy = null, mag = 0, caughtButterflies = 0;
   var lmc, lm, glowWarm, glowCyan, TE = 0, TM = 0;
   var toast = {txt:'', t:0}, lastBiome = '', lastToast = -10, hint = 8, flockTimer = 12;
   var P = {}, SUN = [0,-.5,.8], SUNS = [0,-.3,.9], SX = 0, SY = 0;
@@ -310,7 +310,7 @@
     lm = lmc.getContext('2d');
     glowWarm = makeGlow(255,175,80); glowCyan = makeGlow(110,230,220);
     buildPalettes();
-    foot = []; ripples = []; flies = []; bflies = []; smoke = [];
+    foot = []; ripples = []; flies = []; bflies = []; critters = []; smoke = [];
     placePlayer();
   }
   window.addEventListener('resize', resize); resize();
@@ -826,6 +826,36 @@
       ctx.fillText(SM[Math.min(4, Math.floor(sm.age/5*5))], SX, SY);
     }
     ctx.globalAlpha = 1;
+
+    // Petits animaux paisibles qui se promènent dans les prairies et les bois.
+    if (day > .35 && critters.length < 7 && Math.random() < dt*.16){
+      var ax = camX + rnd(-W*.55, W*.55), ay = camY + rnd(-H*.55, H*.55), ak = kindAt(ax,ay);
+      if ((ak === 3 || ak === 4 || ak === 5) && !solidAt(ax,ay)){
+        var types = ['rabbit','rabbit','squirrel','deer'];
+        critters.push({x:ax,y:ay,vx:rnd(-7,7),vy:rnd(-5,5),ph:rnd(0,6.3),type:types[(Math.random()*types.length)|0],turn:rnd(1,4)});
+      }
+    }
+    for (i=critters.length-1;i>=0;i--){
+      var cr = critters[i]; cr.turn -= dt;
+      if (cr.turn <= 0){ cr.turn = rnd(1.5,4); cr.vx = rnd(-9,9); cr.vy = rnd(-6,6); }
+      var cnx = cr.x + cr.vx*dt, cny = cr.y + cr.vy*dt;
+      if (!solidAt(cnx,cny)){ cr.x = cnx; cr.y = cny; } else { cr.vx *= -1; cr.vy *= -1; }
+      toScreen(cr.x,cr.y,chh*(.15 + Math.sin(t*3+cr.ph)*.04),left,top);
+      if (SX < -70 || SX > W+70 || SY < -70 || SY > H+70){ critters.splice(i,1); continue; }
+      var facing = cr.vx >= 0 ? 1 : -1, hop = Math.max(0,Math.sin(t*5+cr.ph))*1.2*S;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold '+fs+'px '+FONT;
+      if (cr.type === 'rabbit'){
+        ctx.fillStyle = 'rgb(125,105,90)'; ctx.fillText(facing > 0 ? '(o)' : '(o)',SX,SY-hop);
+        ctx.fillStyle = 'rgb(205,190,170)'; ctx.fillText(' /|',SX-facing*cw*.2,SY-chh*.75-hop);
+        ctx.fillStyle = 'rgb(245,225,205)'; ctx.fillText('·',SX+facing*cw*.55,SY-hop);
+      } else if (cr.type === 'squirrel'){
+        ctx.fillStyle = 'rgb(175,105,55)'; ctx.fillText('ʕo)',SX,SY-hop);
+        ctx.fillStyle = 'rgb(225,165,95)'; ctx.fillText('~',SX-facing*cw*.65,SY-chh*.45-hop);
+      } else {
+        ctx.fillStyle = 'rgb(155,125,95)'; ctx.fillText('ʕ·ᴥ·ʔ',SX,SY-hop);
+        ctx.fillStyle = 'rgb(115,90,70)'; ctx.fillText('/|\\',SX,SY+chh*.65-hop);
+      }
+    }
 
     // papillons (jour)
     if (day > .5 && bflies.length < 9 && Math.random() < dt*.8){
