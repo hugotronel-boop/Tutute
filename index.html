@@ -7,7 +7,8 @@
 <style>
   :root { color-scheme: dark; }
   html,body { margin:0; height:100%; background:#000; overflow:hidden; }
-  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }\n  #tiltUI{position:fixed;z-index:5;top:calc(env(safe-area-inset-top) + 12px);right:12px;font:13px system-ui,sans-serif;color:#fff}
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #tiltUI{position:fixed;z-index:5;top:calc(env(safe-area-inset-top) + 12px);right:12px;font:13px system-ui,sans-serif;color:#fff}
   #tiltToggle{border:1px solid #ffffff55;border-radius:999px;background:#171b20dd;color:#fff;padding:10px 13px;font-weight:600;backdrop-filter:blur(8px)}
   #tiltPanel{display:none;margin-top:8px;padding:12px;width:210px;border:1px solid #ffffff33;border-radius:14px;background:#111d;color:#fff;backdrop-filter:blur(12px)}
   #tiltPanel.open{display:block}
@@ -25,7 +26,7 @@
     <strong>Caméra – pivot</strong>
     <span id="tiltStatus">Active le pivot pour utiliser le gyroscope.</span>
     <label for="tiltSensitivity">Sensibilité</label>
-    <input id="tiltSensitivity" type="range" min="6" max="30" value="14">
+    <input id="tiltSensitivity" type="range" min="18" max="42" value="30">
     <button id="tiltCenter" type="button">Recentrer la vue</button>
   </div>
 </div>
@@ -41,7 +42,7 @@
   var lmc, lm, glowWarm, glowCyan, TE = 0, TM = 0;
   var toast = {txt:'', t:0}, lastBiome = '', lastToast = -10, hint = 8, flockTimer = 12;
   var P = {}, SUN = [0,-.5,.8], SUNS = [0,-.3,.9], SX = 0, SY = 0;
-  var tiltAsked = false, tiltEnabled = false, tiltPermission = 'unknown', tiltSensitivity = 14;
+  var tiltAsked = false, tiltEnabled = false, tiltPermission = 'unknown', tiltSensitivity = 30;
   var rawX = 0, rawY = 0, bgx = 0, bgy = 0, haveRaw = false, TX = 0, TY = 0, tgx = 0, tgy = 0, pf = 1, KP = .35, tiltHint = 0;
   var tiltToggle = document.getElementById('tiltToggle');
   var tiltPanel = document.getElementById('tiltPanel');
@@ -64,7 +65,7 @@
     } else enableTilt();
   });
   document.getElementById('tiltSensitivity').addEventListener('input', function(e){
-    tiltSensitivity = Number(e.target.value) || 14;
+    tiltSensitivity = Number(e.target.value) || 30;
   });
   document.getElementById('tiltCenter').addEventListener('click', function(e){
     e.stopPropagation();
@@ -573,10 +574,20 @@
 
     // repères de vue
     if (haveRaw){
-      bgx += (rawX - bgx)*Math.min(1, dt*.18); bgy += (rawY - bgy)*Math.min(1, dt*.18);
-      tgx = clamp((rawX - bgx)/tiltSensitivity, -1, 1); tgy = clamp((rawY - bgy)/(tiltSensitivity + 2), -1, 1);
+      // Le point de départ reste fixe : on garde une vraie orientation relative.
+      // Une petite zone morte évite les micro-mouvements parasites du gyroscope.
+      var dxTilt = rawX - bgx, dyTilt = rawY - bgy;
+      if (Math.abs(dxTilt) < 1.5) dxTilt = 0;
+      if (Math.abs(dyTilt) < 1.5) dyTilt = 0;
+      tgx = clamp(dxTilt / tiltSensitivity, -.42, .42);
+      tgy = clamp(dyTilt / (tiltSensitivity + 4), -.34, .34);
+    } else {
+      tgx = 0; tgy = 0;
     }
-    TX += (tgx - TX)*Math.min(1, dt*8); TY += (tgy - TY)*Math.min(1, dt*8);
+    // Inertie douce : la caméra accompagne le téléphone au lieu de le suivre brutalement.
+    var ease = 1 - Math.exp(-dt * 2.4);
+    TX += (tgx - TX) * ease;
+    TY += (tgy - TY) * ease;
     pf = 1 + TY*.4;
     var left = camX + TX*W*.22 - W/2, top = camY - TY*H*.14 - H/2;
     var i0 = Math.floor(left/cw), j0 = Math.floor(top/chh);
