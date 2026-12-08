@@ -25,7 +25,7 @@
   var HK = 9, WL = -.3, EX = 16, DS = 1.5; // DS : échelle du décor — arbres, cabane, menhirs, feu et petits détails sont 1,5 fois plus grands, le héros ne change pas
   var chunks = new Map(), lastKey = -1, lastChunk = null;
   var px = 0, py = 0, camX = 0, camY = 0, camLift = 0, face = 0, phase = 0, moveAcc = 0, t = 0, last = performance.now(), tod = .36;
-  var foot = [], ripples = [], flies = [], bflies = [], flocks = [], smoke = [], leaves = [], keys = {}, joy = null, mag = 0;
+  var foot = [], ripples = [], splash = [], flies = [], bflies = [], flocks = [], smoke = [], leaves = [], keys = {}, joy = null, mag = 0;
   var lmc, lm, glowWarm, glowCyan, TE = 0, TM = 0;
   var toast = {txt:'', t:0}, lastBiome = '', lastToast = -10, hint = 8, flockTimer = 12;
   var P = {}, SUN = [0,-.5,.8], SUNS = [0,-.3,.9], SX = 0, SY = 0;
@@ -290,7 +290,7 @@
     lm = lmc.getContext('2d');
     glowWarm = makeGlow(255,175,80); glowCyan = makeGlow(110,230,220);
     buildPalettes();
-    foot = []; ripples = []; flies = []; bflies = []; smoke = []; leaves = [];
+    foot = []; ripples = []; splash = []; flies = []; bflies = []; smoke = []; leaves = [];
     placePlayer();
   }
   window.addEventListener('resize', resize); resize();
@@ -763,7 +763,11 @@
     if (moveAcc > 13*S){
       moveAcc = 0;
       var pk = kindAt(px,py), side = (Math.sin(phase) > 0 ? 1 : -1);
-      if (pk === 1) ripples.push({x:px, y:py, age:0});
+      if (pk === 1){
+        ripples.push({x:px, y:py, age:0});
+        for (var s3=0;s3<3;s3++) splash.push({x:px + rnd(-14,14)*S, y:py + rnd(-8,8)*S, z:0.45*heroPpm, vx:rnd(-30,30)*S, vy:rnd(-20,20)*S, vz:rnd(25,55)*S, age:0, life:rnd(.6,.9), ch:['.','\'','°'][(Math.random()*3)|0]});
+        if (splash.length > 48) splash.splice(0, splash.length - 48);
+      }
       else if (pk >= 2) foot.push({x:px - Math.sin(face)*side*4*S, y:py + Math.cos(face)*side*4*S, age:0, snow:pk === 7});
       if (foot.length > 140) foot.shift();
     }
@@ -1005,6 +1009,22 @@
       toScreen(sm.x, sm.y, sm.z, left, top);
       ctx.globalAlpha = (1 - sm.age/5)*.65;
       ctx.fillText(SM[Math.min(4, Math.floor(sm.age/5*5))], SX, SY);
+    }
+    ctx.globalAlpha = 1;
+
+    // éclaboussures aux genoux quand on patauge dans l'eau peu profonde
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgb(200,235,245)';
+    for (i=splash.length-1;i>=0;i--){
+      var dr = splash[i];
+      dr.age += dt;
+      dr.vz -= 160*S*dt;
+      dr.z += dr.vz*dt; dr.x += dr.vx*dt; dr.y += dr.vy*dt;
+      if (dr.age > dr.life || dr.z < 0){ splash.splice(i,1); continue; }
+      toScreen(dr.x, dr.y, dr.z, left, top);
+      if (SX < -20 || SX > W+20 || SY < -20 || SY > H+20){ splash.splice(i,1); continue; }
+      ctx.globalAlpha = (1 - dr.age/dr.life)*.9;
+      ctx.fillText(dr.ch, SX, SY);
     }
     ctx.globalAlpha = 1;
 
