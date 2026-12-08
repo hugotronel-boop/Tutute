@@ -559,7 +559,8 @@
   var MAT = {skin:[238,196,166], shirt:[222,96,68], pants:[150,122,92], boot:[118,84,58], hair:[84,54,32], hat:[168,118,64], pack:[146,104,62], roll:[108,126,82], belt:[58,40,30], lamp:[255,208,112]};
   MAT.skin.ks = .22; MAT.hat.ks = .12; MAT.boot.ks = .28; MAT.hair.ks = .35; MAT.shirt.ks = .1; MAT.pants.ks = .05; MAT.pack.ks = .08; MAT.belt.ks = .3; MAT.roll.ks = .05; MAT.lamp.ks = 0;
   var HP = [], HRAMP = ['.',':','-','=','+','*','#','%','@','@'];
-  var heroAmp = 0, heroRun = 0, gait = 0, heroPpm = 50, HERO_ROWS = 10;
+  // échelle du monde : le héros mesure HERO_ROWS cases de haut (porte de cabane 8, murs 10, arbres 7 à 16) ; tout ce qui dépend de sa taille en dérive
+  var heroAmp = 0, heroRun = 0, gait = 0, heroPpm = 50, HERO_ROWS = 6;
 
   function drawHero(bx, by, Nn){
     var cp = .848, sp = .53, ff = face;
@@ -752,18 +753,19 @@
       while (dfa > Math.PI) dfa -= 2*Math.PI; while (dfa < -Math.PI) dfa += 2*Math.PI;
       face += dfa*Math.min(1, dt*10);
     }
-    phase += moved/(7*S);
+    var hs = HERO_ROWS/10; // pas et empreintes proportionnels à la taille du héros
+    phase += moved/(7*S*hs);
     heroPpm = chh*HERO_ROWS/1.95;
     var spd = moved/Math.max(dt,.001);
     heroAmp += (clamp(spd/(52*S),0,1.1) - heroAmp)*Math.min(1, dt*9);
     heroRun += ((mag > .9 && moved > 0) ? 1 - heroRun : -heroRun)*Math.min(1, dt*6);
     gait += moved/(heroPpm*1.25)*Math.PI*2;
     moveAcc += moved;
-    if (moveAcc > 13*S){
+    if (moveAcc > 13*S*hs){
       moveAcc = 0;
       var pk = kindAt(px,py), side = (Math.sin(phase) > 0 ? 1 : -1);
       if (pk === 1) ripples.push({x:px, y:py, age:0});
-      else if (pk >= 2) foot.push({x:px - Math.sin(face)*side*4*S, y:py + Math.cos(face)*side*4*S, age:0, snow:pk === 7});
+      else if (pk >= 2) foot.push({x:px - Math.sin(face)*side*4*S*hs, y:py + Math.cos(face)*side*4*S*hs, age:0, snow:pk === 7});
       if (foot.length > 140) foot.shift();
     }
     camX += (px - camX)*Math.min(1, dt*6);
@@ -931,7 +933,7 @@
       for (i=0;i<list.length;i++){
         o = list[i];
         if (o.t === 2 || (o.t === 0 && (o.st === 5 || o.st === 7 || o.st === 10))) continue;
-        var hgt = o.t === 0 ? (o.st === 6 ? o.ry : o.st === 1 ? o.ht + o.ry*.8 : o.ht + o.ry*1.3) : (o.t === 1 ? 16 : (o.t === 9 ? 10 : o.h));
+        var hgt = o.t === 0 ? (o.st === 6 ? o.ry : o.st === 1 ? o.ht + o.ry*.8 : o.ht + o.ry*1.3) : (o.t === 1 ? 16 : (o.t === 9 ? HERO_ROWS : o.h));
         var rw = o.t === 0 ? (o.st === 1 ? 2 : (o.st === 6 ? o.rx : Math.min(o.rx,5))) : (o.t === 1 ? 10 : 0);
         var len = hgt*slen*.45, steps = Math.max(2, Math.round(len*1.2));
         for (var s2=1; s2<=steps; s2++){
