@@ -25,7 +25,7 @@
   var HK = 9, WL = -.3, EX = 16;
   var chunks = new Map(), lastKey = -1, lastChunk = null;
   var px = 0, py = 0, camX = 0, camY = 0, camLift = 0, face = 0, phase = 0, moveAcc = 0, t = 0, last = performance.now(), tod = .36;
-  var foot = [], ripples = [], flies = [], bflies = [], flocks = [], smoke = [], keys = {}, joy = null, mag = 0;
+  var foot = [], ripples = [], flies = [], bflies = [], flocks = [], smoke = [], leaves = [], keys = {}, joy = null, mag = 0;
   var lmc, lm, glowWarm, glowCyan, TE = 0, TM = 0;
   var toast = {txt:'', t:0}, lastBiome = '', lastToast = -10, hint = 8, flockTimer = 12;
   var P = {}, SUN = [0,-.5,.8], SUNS = [0,-.3,.9], SX = 0, SY = 0;
@@ -208,6 +208,29 @@
         }
       }
     }
+    // petits détails du monde : champignons, souches, roseaux, cailloux (ne bloquent pas)
+    var DG = 4*chh;
+    for (a=Math.floor(x0/DG); a<=Math.floor(x1/DG); a++){
+      for (b=Math.floor(y0/DG); b<=Math.floor(y1/DG); b++){
+        var dx2 = (a + hash2(a,b,31))*DG, dy2 = (b + hash2(a,b,32))*DG;
+        var di = Math.floor(dx2/cw), dj = Math.floor(dy2/chh);
+        if (!inChunk(di,dj)) continue;
+        var didx = (dj - cj*32)*32 + (di - ci*32);
+        var dk = kind[didx];
+        if (dk === 0 || dk === 8 || ov[didx]) continue;
+        var h9 = hash2(a,b,33), blocked2 = false;
+        for (q=0;q<sites.length;q++){
+          var s2 = sites[q];
+          if (((di-s2.x)/(s2.rx+1))*((di-s2.x)/(s2.rx+1)) + ((dj-s2.y)/(s2.ry+1))*((dj-s2.y)/(s2.ry+1)) < 1){ blocked2 = true; break; }
+        }
+        if (blocked2) continue;
+        var sd2 = hash2(a,b,34);
+        if (dk === 1 && h9 < .45) objs.push({t:0, wi:di, wj:dj, st:9, ht:2 + ((sd2*2)|0), rx:2, ry:2, seed:sd2});
+        else if (dk === 5 && h9 < .3) objs.push({t:0, wi:di, wj:dj, st:7, ht:0, rx:2, ry:1, seed:sd2});
+        else if (dk === 5 && h9 < .45) objs.push({t:0, wi:di, wj:dj, st:8, ht:1, rx:2, ry:1, seed:sd2});
+        else if ((dk === 2 || dk === 6) && h9 < .4) objs.push({t:0, wi:di, wj:dj, st:10, ht:0, rx:3, ry:1, seed:sd2});
+      }
+    }
     return {kind:kind, hv:hv, ov:ov, lf:lf, gx:gx, gy:gy, objs:objs, lights:lights};
   }
   function chunkOf(ci,cj){
@@ -267,7 +290,7 @@
     lm = lmc.getContext('2d');
     glowWarm = makeGlow(255,175,80); glowCyan = makeGlow(110,230,220);
     buildPalettes();
-    foot = []; ripples = []; flies = []; bflies = []; smoke = [];
+    foot = []; ripples = []; flies = []; bflies = []; smoke = []; leaves = [];
     placePlayer();
   }
   window.addEventListener('resize', resize); resize();
@@ -367,6 +390,40 @@
         ctx.fillStyle = P.rk[shade];
         ctx.fillText(['#','%','o','O'][(hash2(o.wi+dx,o.wj+dy,5)*4)|0], sx + dx*cw, syb + dy*chh);
       }
+      return;
+    }
+    if (o.st === 7){ // champignon
+      ctx.fillStyle = P.trunk[3]; ctx.fillText('|', sx, syb);
+      ctx.fillStyle = o.seed < .75 ? P.flw[0][3] : P.flw[2][3];
+      ctx.fillText('o', sx - cw, syb - chh); ctx.fillText('@', sx, syb - chh); ctx.fillText('o', sx + cw, syb - chh);
+      ctx.fillStyle = 'rgb(245,240,225)'; ctx.fillText('.', sx, syb - chh);
+      return;
+    }
+    if (o.st === 8){ // souche
+      ctx.fillStyle = P.wood[4];
+      ctx.fillText('=', sx - cw, syb - chh); ctx.fillText('o', sx, syb - chh); ctx.fillText('=', sx + cw, syb - chh);
+      ctx.fillStyle = P.trunk[2];
+      ctx.fillText('#', sx - cw, syb); ctx.fillText('#', sx, syb); ctx.fillText('#', sx + cw, syb);
+      if (o.seed < .5){ ctx.fillStyle = P.can[0][4]; ctx.fillText('"', sx + cw*1.6, syb - chh); }
+      return;
+    }
+    if (o.st === 9){ // roseaux
+      for (i=0;i<o.ht;i++){
+        var sw9 = wind*1.2*S*(i + 1)/o.ht;
+        ctx.fillStyle = P.can[0][2 + (i&1)];
+        ctx.fillText('|', sx - cw + sw9, syb - i*chh);
+        ctx.fillText('|', sx + sw9, syb - i*chh);
+        ctx.fillText('|', sx + cw + sw9, syb - i*chh);
+      }
+      ctx.fillStyle = P.can[2][3];
+      ctx.fillText('o', sx + wind*1.2*S, syb - o.ht*chh - chh*.4);
+      return;
+    }
+    if (o.st === 10){ // cailloux
+      ctx.fillStyle = P.rk[3];
+      ctx.fillText('o', sx - cw*1.5, syb); ctx.fillText('.', sx - cw*.4, syb); ctx.fillText('o', sx + cw*.8, syb);
+      ctx.fillStyle = P.stone[4];
+      ctx.fillText('o', sx + cw*1.8, syb);
       return;
     }
     // tronc
@@ -787,14 +844,20 @@
               if (sunHigh && ((hv*7 + (tick>>2))%311) === 0){ chr = '*'; col = 'rgb(255,250,225)'; }
               break;
             case 1:
-              var w1 = Math.sin(wi*.3 + wj*.6 + t*1.8 + hv*.07);
-              chr = w1 > .2 ? '~' : (w1 > -.3 ? '.' : null);
-              col = P.k[1][((hv>>5) + tw8)&7][3];
+              if ((hv%13) === 0){ chr = 'o'; col = P.can[0][3]; }
+              else {
+                var w1 = Math.sin(wi*.3 + wj*.6 + t*1.8 + hv*.07);
+                chr = w1 > .2 ? '~' : (w1 > -.3 ? '.' : null);
+                col = P.k[1][((hv>>5) + tw8)&7][3];
+              }
               if (sunHigh && ((hv*5 + (tick>>2))%331) === 0){ chr = '*'; col = 'rgb(255,250,230)'; }
               break;
             case 2:
-              if (hv%3) chr = hv%2 ? '.' : ':';
-              col = P.k[2][vv][shade];
+              if ((hv%17) === 0){ chr = '@'; col = P.flw[2][4]; }
+              else {
+                if (hv%3) chr = hv%2 ? '.' : ':';
+                col = P.k[2][vv][shade];
+              }
               break;
             case 3:
               chr = GR[(hv + ((t*.9 + wi*.17 + wj*.11 + wind*.5)|0))%5];
@@ -813,6 +876,7 @@
               break;
             case 7:
               chr = ['.',"'",'*','.'][hv%4]; col = P.k[7][vv][shade];
+              if (sunHigh && ((hv*3 + (tick>>2))%271) === 0){ chr = '*'; col = 'rgb(255,255,255)'; }
               break;
             default:
               chr = hv%2 ? ':' : '.'; col = P.k[8][vv][shade];
@@ -866,7 +930,7 @@
       ctx.fillStyle = 'rgba(5,18,10,' + (.42*day) + ')';
       for (i=0;i<list.length;i++){
         o = list[i];
-        if (o.t === 2 || (o.t === 0 && o.st === 5)) continue;
+        if (o.t === 2 || (o.t === 0 && (o.st === 5 || o.st === 7 || o.st === 10))) continue;
         var hgt = o.t === 0 ? (o.st === 6 ? o.ry : o.st === 1 ? o.ht + o.ry*.8 : o.ht + o.ry*1.3) : (o.t === 1 ? 16 : (o.t === 9 ? 10 : o.h));
         var rw = o.t === 0 ? (o.st === 1 ? 2 : (o.st === 6 ? o.rx : Math.min(o.rx,5))) : (o.t === 1 ? 10 : 0);
         var len = hgt*slen*.45, steps = Math.max(2, Math.round(len*1.2));
@@ -955,6 +1019,21 @@
       if (day < .35 || SX < -60 || SX > W+60 || SY < -60 || SY > H+60){ bflies.splice(i,1); continue; }
       ctx.fillStyle = bf.col;
       ctx.fillText(Math.sin(t*22 + bf.ph) > 0 ? 'x' : '+', SX, SY);
+    }
+
+    // feuilles qui tombent (forêt) et pétales qui dérivent (prairie fleurie)
+    var pkc = kindAt(px,py);
+    if (day > .4 && (pkc === 5 || pkc === 4) && leaves.length < 12 && Math.random() < dt*1.2){
+      var lx = camX + rnd(-W*.5, W*.5), ly = camY + rnd(-H*.5, H*.5);
+      leaves.push({x:lx, y:ly, z:chh*(3 + Math.random()*2), vx:rnd(-8,8), vy:rnd(-4,4), ph:rnd(0,6.3), col:(pkc === 5 ? P.can[2 + ((Math.random()*2)|0)][4] : P.flw[(Math.random()*6)|0][4])});
+    }
+    for (i=leaves.length-1;i>=0;i--){
+      var lf2 = leaves[i];
+      lf2.z -= 14*S*dt; lf2.x += (wind*6 + lf2.vx)*S*dt; lf2.y += lf2.vy*S*dt;
+      toScreen(lf2.x, lf2.y, lf2.z, left, top);
+      if (lf2.z < 0 || SX < -60 || SX > W+60 || SY < -60 || SY > H+60){ leaves.splice(i,1); continue; }
+      ctx.fillStyle = lf2.col;
+      ctx.fillText(Math.sin(t*3 + lf2.ph) > 0 ? ',' : '.', SX, SY);
     }
 
     // oiseaux qui passent (jour)
