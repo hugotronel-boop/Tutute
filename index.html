@@ -492,64 +492,127 @@
   }
   function drawPlayer(sx, syb, moving){
     ctx.save();
+    // Personnage 3D stylisé : volumes arrondis, matières et articulations.
+    var walk = moving ? Math.sin(phase) : 0;
+    var bounce = moving ? Math.abs(walk)*.045 : Math.sin(t*1.5)*.012;
+    var sc = Math.max(.85, Math.min(1.12, S));
+    ctx.translate(sx, syb - bounce*chh);
+    ctx.scale(cw*sc, chh*sc);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = 'bold ' + fs + 'px ' + FONT;
-    var s = Math.sin(phase), bob = moving ? Math.abs(s)*1.5*S : 0;
-    var step = moving ? s*1.35*S : 0, y = syb - bob;
-    function glyph(ch, x, yy, color, alpha){
-      ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.fillStyle = color;
-      ctx.fillText(ch, sx + x*cw, y + yy*chh);
+
+    function capsule(x1,y1,x2,y2,r,color1,color2){
+      var dx=x2-x1, dy=y2-y1, len=Math.sqrt(dx*dx+dy*dy);
+      ctx.save();
+      ctx.lineCap='round'; ctx.lineJoin='round';
+      ctx.strokeStyle='rgba(25,27,34,.72)'; ctx.lineWidth=(r*2+.12);
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+      var g=ctx.createLinearGradient(x1-r,y1,x2+r,y2);
+      g.addColorStop(0,color1); g.addColorStop(.48,color2); g.addColorStop(1,color1);
+      ctx.strokeStyle=g; ctx.lineWidth=r*2;
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+      ctx.strokeStyle='rgba(255,230,205,.22)'; ctx.lineWidth=Math.max(.035,r*.22);
+      ctx.beginPath(); ctx.moveTo(x1-r*.25,y1-r*.45); ctx.lineTo(x2-r*.25,y2-r*.45); ctx.stroke();
+      ctx.restore();
     }
-    // Ombre au sol.
-    ctx.globalAlpha = .38; ctx.fillStyle = 'rgb(12,20,18)';
-    ctx.fillText(' .:::::. ', sx, syb + chh*.25); ctx.globalAlpha = 1;
-    // Bottes et jambes.
-    glyph('/', -.8, -.35 + step/(chh||1)*.25, 'rgb(65,75,105)');
-    glyph('|', -.35, -.35 - step/(chh||1)*.2, 'rgb(105,125,165)');
-    glyph('|', .35, -.35 + step/(chh||1)*.2, 'rgb(75,90,125)');
-    glyph(']', .8, -.35 - step/(chh||1)*.25, 'rgb(45,55,85)');
-    glyph('▟', -.55, .15 + step/(chh||1)*.25, 'rgb(35,38,48)');
-    glyph('▙', .55, .15 - step/(chh||1)*.25, 'rgb(25,29,39)');
-    // Veste en volume avec plusieurs niveaux d'ombre.
-    glyph('.', -1.15, -1.45, 'rgb(115,55,48)');
-    glyph('/', -.8, -1.45, 'rgb(175,75,62)');
-    glyph('#', -.35, -1.45, 'rgb(225,105,78)');
-    glyph('#', .35, -1.45, 'rgb(190,75,62)');
-    glyph(']', .8, -1.45, 'rgb(105,48,48)');
-    glyph('|', -1.05, -.85, 'rgb(130,62,54)');
-    glyph('▓', -.35, -.85, 'rgb(205,83,65)');
-    glyph('▒', .35, -.85, 'rgb(155,62,55)');
-    glyph('|', 1.05, -.85, 'rgb(90,45,48)');
-    glyph('·', 0, -.85, 'rgb(255,205,145)');
-    // Bras animés.
-    var armSwing = moving ? s*.65 : 0;
-    glyph('/', -1.45, -1.25 + armSwing, 'rgb(190,115,85)');
-    glyph('[', 1.45, -1.25 - armSwing, 'rgb(135,75,62)');
-    glyph('o', -1.5, -.65 + armSwing, 'rgb(235,190,155)');
-    glyph('o', 1.5, -.65 - armSwing, 'rgb(190,145,115)');
-    // Tête ASCII ombrée.
-    glyph('|', 0, -1.9, 'rgb(175,115,88)');
-    glyph('.', -1, -2.55, 'rgb(95,65,48)');
-    glyph('(', -.55, -2.55, 'rgb(190,145,112)');
-    glyph('O', 0, -2.55, 'rgb(250,220,185)');
-    glyph(')', .55, -2.55, 'rgb(170,120,92)');
-    glyph('.', 1, -2.55, 'rgb(95,65,48)');
-    glyph('/', -.55, -3.05, 'rgb(80,55,43)');
-    glyph('_', 0, -3.05, 'rgb(125,82,52)');
-    glyph(']', .55, -3.05, 'rgb(165,112,65)');
-    var look = Math.cos(face) >= 0 ? .25 : -.25;
-    glyph('.', look, -2.5, 'rgb(75,55,45)');
-    glyph('`', 0, -2.25, 'rgb(255,238,215)', .9);
-    // Lanterne lumineuse.
-    var right = Math.cos(face) >= 0;
-    var lx = sx + (right ? 2.15 : -2.15)*cw;
-    var ly = y - chh*.8 + Math.sin(phase*.5)*1.2*S;
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .28;
-    ctx.fillStyle = 'rgb(255,180,75)'; ctx.beginPath(); ctx.arc(lx, ly, 7*S, 0, Math.PI*2); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    glyph('*', (right ? 2.15 : -2.15), (ly-y)/chh, 'rgb(255,225,135)');
-    glyph('|', (right ? 2.15 : -2.15), (ly-y)/chh + .45, 'rgb(180,130,75)');
-    ctx.restore(); return [lx, ly];
+    function joint(x,y,r,base,light){
+      var g=ctx.createRadialGradient(x-r*.35,y-r*.4,.03,x,y,r);
+      g.addColorStop(0,light); g.addColorStop(1,base);
+      ctx.fillStyle='rgba(25,27,34,.65)'; ctx.beginPath(); ctx.arc(x,y,r*1.12,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+    }
+    function ellipse(x,y,rx,ry,fill){
+      ctx.fillStyle=fill; ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2); ctx.fill();
+    }
+    function rounded(x,y,w,h,r,fill,stroke){
+      ctx.fillStyle=fill; ctx.beginPath(); ctx.roundRect(x,y,w,h,r); ctx.fill();
+      if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.055;ctx.stroke();}
+    }
+
+    // Ombre douce ancrée au sol.
+    ctx.save(); ctx.globalAlpha=.34;
+    var shadow=ctx.createRadialGradient(0,.12,.08,0,.12,1.35);
+    shadow.addColorStop(0,'rgba(8,15,12,.9)'); shadow.addColorStop(1,'rgba(8,15,12,0)');
+    ellipse(0,.12,1.35,.34,shadow); ctx.restore();
+
+    var legA=walk*.32, legB=-walk*.32, armA=-walk*.28, armB=walk*.28;
+    // Jambes arrière puis avant, avec genoux réellement articulés.
+    capsule(-.34,-.92,-.39+legA,-.36,.19,'#263448','#64758e');
+    joint(-.39+legA,-.36,.19,'#39485d','#8495aa');
+    capsule(-.39+legA,-.36,-.48+legA,-.04,.16,'#29364a','#56647a');
+    capsule(.34,-.92,.39+legB,-.36,.19,'#263448','#78869a');
+    joint(.39+legB,-.36,.19,'#39485d','#9ba8b8');
+    capsule(.39+legB,-.36,.48+legB,-.04,.16,'#29364a','#64738a');
+    // Bottes en cuir, avec semelles et reflets.
+    ctx.save(); ctx.translate(-.48+legA,-.02); rounded(-.23,-.13,.56,.22,.09,'#25232a','#171a20');
+    rounded(-.18,-.19,.49,.16,.07,'#55483e','#25232a'); ctx.restore();
+    ctx.save(); ctx.translate(.48+legB,-.02); rounded(-.23,-.13,.56,.22,.09,'#25232a','#171a20');
+    rounded(-.18,-.19,.49,.16,.07,'#665346','#25232a'); ctx.restore();
+
+    // Bras : épaules, coudes et avant-bras animés indépendamment.
+    var leftEl=[-1.02+armA,-1.62], rightEl=[1.02+armB,-1.58];
+    capsule(-.67,-2.18,leftEl[0],leftEl[1],.22,'#713e37','#c27661');
+    joint(leftEl[0],leftEl[1],.19,'#925548','#d99a7c');
+    capsule(leftEl[0],leftEl[1],-.9+armA,-1.13,.145,'#713e37','#c98268');
+    joint(-.9+armA,-1.13,.14,'#b77961','#e2ad8d');
+    capsule(.67,-2.18,rightEl[0],rightEl[1],.22,'#713e37','#b86a59');
+    joint(rightEl[0],rightEl[1],.19,'#82473e','#d28c70');
+    capsule(rightEl[0],rightEl[1],.9+armB,-1.13,.145,'#713e37','#bd765f');
+    joint(.9+armB,-1.13,.14,'#a96a54','#e0a184');
+
+    // Veste : volume du torse et panneaux d'ombre.
+    ctx.beginPath(); ctx.moveTo(-.56,-2.35); ctx.quadraticCurveTo(-.68,-2.5,-.58,-2.65);
+    ctx.lineTo(-.48,-2.92); ctx.quadraticCurveTo(0,-3.08,.48,-2.92);
+    ctx.lineTo(.58,-2.65); ctx.quadraticCurveTo(.68,-2.5,.56,-2.35);
+    ctx.lineTo(.46,-1.65); ctx.quadraticCurveTo(0,-1.48,-.46,-1.65); ctx.closePath();
+    var coat=ctx.createLinearGradient(-.6,-2.7,.6,-1.7);
+    coat.addColorStop(0,'#743b38'); coat.addColorStop(.3,'#c45e50'); coat.addColorStop(.62,'#a94b43'); coat.addColorStop(1,'#633331');
+    ctx.fillStyle=coat; ctx.fill(); ctx.strokeStyle='#432b2d'; ctx.lineWidth=.07; ctx.stroke();
+    // Col, couture, fermeture et ceinture.
+    ctx.fillStyle='#e2b28d'; ctx.beginPath(); ctx.moveTo(-.23,-2.88);ctx.lineTo(0,-2.61);ctx.lineTo(.22,-2.88);ctx.lineTo(.12,-3.02);ctx.lineTo(-.12,-3.02);ctx.closePath();ctx.fill();
+    capsule(0,-2.63,0,-1.72,.025,'#452d2c','#f0a18a');
+    rounded(-.46,-1.82,.92,.13,.04,'#49362e');
+    rounded(-.11,-1.85,.22,.17,.035,'#c69b61','#654b37');
+    // Petit sac en bandoulière.
+    capsule(-.39,-2.78,.34,-1.78,.055,'#3b302b','#8b684b');
+    rounded(.18,-2.04,.3,.34,.08,'#75503a','#392c28');
+
+    // Cou et tête, proportions humaines légèrement stylisées.
+    rounded(-.17,-3.12,.34,.3,.1,'#b9785d');
+    ellipse(0,-3.62,.49,.57,'#302722');
+    var skin=ctx.createRadialGradient(-.16,-3.83,.05,.05,-3.58,.65);
+    skin.addColorStop(0,'#f0c49d'); skin.addColorStop(.72,'#c88c6d'); skin.addColorStop(1,'#855442');
+    ellipse(0,-3.61,.39,.48,skin);
+    // Oreilles et cheveux.
+    ellipse(-.39,-3.61,.1,.16,'#b9785d'); ellipse(.39,-3.61,.1,.16,'#a96d55');
+    ctx.beginPath();ctx.moveTo(-.4,-3.72);ctx.quadraticCurveTo(-.48,-4.25,-.08,-4.22);
+    ctx.quadraticCurveTo(.35,-4.32,.42,-3.82);ctx.lineTo(.28,-3.91);
+    ctx.quadraticCurveTo(.02,-4.02,-.18,-3.88);ctx.lineTo(-.4,-3.72);ctx.closePath();
+    var hair=ctx.createLinearGradient(-.3,-4.2,.3,-3.8);
+    hair.addColorStop(0,'#211d1b');hair.addColorStop(.55,'#514035');hair.addColorStop(1,'#29211e');
+    ctx.fillStyle=hair;ctx.fill();ctx.strokeStyle='#211c1a';ctx.lineWidth=.04;ctx.stroke();
+    // Visage lisible, regard orienté vers la direction de marche.
+    var look=Math.cos(face)>=0?1:-1;
+    ellipse(look*.14,-3.62,.045,.055,'#30251f');
+    ellipse(look*.15,-3.64,.015,.018,'#f5e4ce');
+    capsule(-.08,-3.43,.12,-3.42,.018,'#985f50','#d99b7c');
+
+    // Main et lanterne tenue à hauteur naturelle.
+    var handX=1.02+armB, handY=-1.05;
+    joint(handX,handY,.13,'#a96a54','#e7b08e');
+    var lanternX=handX+.12, lanternY=handY-.25;
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.2;
+    ctx.fillStyle='#ffb84f';ctx.beginPath();ctx.arc(lanternX,lanternY,.48,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+    // Anse et corps de la lanterne.
+    ctx.strokeStyle='#57402d';ctx.lineWidth=.055;ctx.beginPath();
+    ctx.arc(lanternX,lanternY-.12,.17,Math.PI,0);ctx.stroke();
+    var glass=ctx.createLinearGradient(lanternX-.12,lanternY-.12,lanternX+.12,lanternY+.2);
+    glass.addColorStop(0,'#fff2b0');glass.addColorStop(.5,'#ffb84f');glass.addColorStop(1,'#b85b2e');
+    rounded(lanternX-.13,lanternY-.1,.26,.34,.045,glass,'#59402b');
+    ctx.fillStyle='#ffe9a0';ctx.fillRect(lanternX-.025,lanternY-.06,.05,.25);
+    ctx.restore();
+    return [sx + lanternX*cw*sc, syb - bounce*chh + lanternY*chh*sc];
   }
 
   // ---------- boucle ----------
