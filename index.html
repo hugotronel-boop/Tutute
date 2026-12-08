@@ -7,28 +7,11 @@
 <style>
   :root { color-scheme: dark; }
   html,body { margin:0; height:100%; background:#000; overflow:hidden; }
-  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }\n  #tiltUI{position:fixed;z-index:5;top:calc(env(safe-area-inset-top) + 12px);right:12px;font:13px system-ui,sans-serif;color:#fff}
-  #tiltToggle{border:1px solid #ffffff55;border-radius:999px;background:#171b20dd;color:#fff;padding:10px 13px;font-weight:600;backdrop-filter:blur(8px)}
-  #tiltPanel{display:none;margin-top:8px;padding:12px;width:210px;border:1px solid #ffffff33;border-radius:14px;background:#111d;color:#fff;backdrop-filter:blur(12px)}
-  #tiltPanel.open{display:block}
-  #tiltPanel button{border:1px solid #ffffff44;border-radius:9px;background:#ffffff18;color:#fff;padding:8px 10px}
-  #tiltPanel input{width:100%;accent-color:#b9e6d4}
-  #tiltStatus{display:block;margin:8px 0;color:#ddd;line-height:1.35}
-
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="tiltUI">
-  <button id="tiltToggle" type="button">Pivot : désactivé</button>
-  <div id="tiltPanel">
-    <strong>Caméra – pivot</strong>
-    <span id="tiltStatus">Active le pivot pour utiliser le gyroscope.</span>
-    <label for="tiltSensitivity">Sensibilité</label>
-    <input id="tiltSensitivity" type="range" min="6" max="30" value="14">
-    <button id="tiltCenter" type="button">Recentrer la vue</button>
-  </div>
-</div>
 <script>
 (function(){
   var c = document.getElementById('c'), ctx = c.getContext('2d');
@@ -37,41 +20,11 @@
   var HK = 6, WL = -.3, EX = 10;
   var chunks = new Map(), lastKey = -1, lastChunk = null;
   var px = 0, py = 0, camX = 0, camY = 0, camLift = 0, face = 0, phase = 0, moveAcc = 0, t = 0, last = performance.now(), tod = .36;
-  var foot = [], ripples = [], flies = [], bflies = [], critters = [], flocks = [], smoke = [], keys = {}, joy = null, aimJoy = null, mag = 0, caughtButterflies = 0;
+  var foot = [], ripples = [], flies = [], bflies = [], flocks = [], smoke = [], keys = {}, joy = null, mag = 0;
   var lmc, lm, glowWarm, glowCyan, TE = 0, TM = 0;
   var toast = {txt:'', t:0}, lastBiome = '', lastToast = -10, hint = 8, flockTimer = 12;
   var P = {}, SUN = [0,-.5,.8], SUNS = [0,-.3,.9], SX = 0, SY = 0;
-  var tiltAsked = false, tiltEnabled = false, tiltPermission = 'unknown', tiltSensitivity = 14;
-  var rawX = 0, rawY = 0, bgx = 0, bgy = 0, haveRaw = false, TX = 0, TY = 0, tgx = 0, tgy = 0, pf = 1, KP = .35, tiltHint = 0;
-  var tiltToggle = document.getElementById('tiltToggle');
-  var tiltPanel = document.getElementById('tiltPanel');
-  var tiltStatus = document.getElementById('tiltStatus');
-  function updateTiltUI(){
-    tiltToggle.textContent = tiltEnabled ? 'Pivot : activé ✓' : 'Pivot : désactivé';
-    tiltStatus.textContent = tiltEnabled ? 'Gyroscope actif. Incline doucement ton iPhone pour regarder autour.' :
-      (tiltPermission === 'denied' ? 'Autorisation refusée. Vérifie les réglages de Safari puis réessaie.' :
-      'Active le pivot pour autoriser le gyroscope.');
-  }
-  tiltToggle.addEventListener('click', function(e){
-    e.stopPropagation();
-    tiltPanel.classList.toggle('open');
-    if (tiltEnabled){
-      tiltEnabled = false;
-      window.removeEventListener('deviceorientation', onOri);
-      tgx = tgy = TX = TY = 0;
-      tiltStatus.textContent = 'Pivot désactivé.';
-      updateTiltUI();
-    } else enableTilt();
-  });
-  document.getElementById('tiltSensitivity').addEventListener('input', function(e){
-    tiltSensitivity = Number(e.target.value) || 14;
-  });
-  document.getElementById('tiltCenter').addEventListener('click', function(e){
-    e.stopPropagation();
-    if (haveRaw){ bgx = rawX; bgy = rawY; }
-    TX = TY = tgx = tgy = 0;
-    tiltStatus.textContent = 'Vue recentrée. Incline ton téléphone pour regarder autour.';
-  });
+  var tiltAsked = false, rawX = 0, rawY = 0, bgx = 0, bgy = 0, haveRaw = false, TX = 0, TY = 0, tgx = 0, tgy = 0, pf = 1, KP = .35, tiltHint = 0;
 
   function rnd(a,b){ return a + Math.random()*(b-a); }
   function clamp(v,a,b){ return v < a ? a : (v > b ? b : v); }
@@ -310,7 +263,7 @@
     lm = lmc.getContext('2d');
     glowWarm = makeGlow(255,175,80); glowCyan = makeGlow(110,230,220);
     buildPalettes();
-    foot = []; ripples = []; flies = []; bflies = []; critters = []; smoke = [];
+    foot = []; ripples = []; flies = []; bflies = []; smoke = [];
     placePlayer();
   }
   window.addEventListener('resize', resize); resize();
@@ -323,21 +276,18 @@
   window.addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
   c.addEventListener('pointerdown', function(e){
     enableTilt();
-    var stick = {id:e.pointerId, ox:e.clientX, oy:e.clientY, x:e.clientX, y:e.clientY};
-    if (e.clientX > W*.5){ if (aimJoy) return; aimJoy = stick; } else { if (joy) return; joy = stick; }
+    if (joy) return;
+    joy = {id:e.pointerId, ox:e.clientX, oy:e.clientY, x:e.clientX, y:e.clientY};
     hint = Math.min(hint, 1.5);
   });
-  window.addEventListener('pointermove', function(e){
-    if (joy && e.pointerId === joy.id){ joy.x=e.clientX; joy.y=e.clientY; }
-    if (aimJoy && e.pointerId === aimJoy.id){ aimJoy.x=e.clientX; aimJoy.y=e.clientY; }
-  });
-  function endJoy(e){ if (joy && e.pointerId === joy.id) joy=null; if (aimJoy && e.pointerId === aimJoy.id) aimJoy=null; }
+  window.addEventListener('pointermove', function(e){ if (joy && e.pointerId === joy.id){ joy.x = e.clientX; joy.y = e.clientY; } });
+  function endJoy(e){ if (joy && e.pointerId === joy.id) joy = null; }
   window.addEventListener('pointerup', endJoy);
   window.addEventListener('pointercancel', endJoy);
 
   // ---------- inclinaison du téléphone : on regarde autour ----------
   function onOri(e){
-    if (!tiltEnabled || e.gamma == null || e.beta == null) return;
+    if (e.gamma == null || e.beta == null) return;
     var ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
     ang = ((ang % 360) + 360) % 360;
     var gx, gy;
@@ -349,41 +299,17 @@
     if (!haveRaw){ haveRaw = true; bgx = gx; bgy = gy; tiltHint = 7; }
   }
   function enableTilt(){
-    if (tiltEnabled) return;
+    if (tiltAsked) return;
+    tiltAsked = true;
     try {
-      if (typeof DeviceOrientationEvent === 'undefined'){
-        tiltPermission = 'denied';
-        tiltStatus.textContent = 'Ce navigateur ne donne pas accès au gyroscope. Ouvre le jeu dans Safari.';
-        updateTiltUI();
-        return;
-      }
-      var permissionRequest = (typeof DeviceOrientationEvent.requestPermission === 'function')
-        ? DeviceOrientationEvent.requestPermission() : Promise.resolve('granted');
-      permissionRequest.then(function(r){
-        if (r === 'granted'){
-          tiltPermission = 'granted';
-          tiltEnabled = true;
-          haveRaw = false;
-          window.addEventListener('deviceorientation', onOri);
-          tiltStatus.textContent = 'Autorisé ! Incline ton iPhone pour regarder autour.';
-          tiltHint = 7;
-        } else {
-          tiltPermission = 'denied';
-          tiltStatus.textContent = 'Autorisation refusée. Vérifie les réglages de Safari puis réessaie.';
-        }
-        updateTiltUI();
-      }).catch(function(){
-        tiltPermission = 'denied';
-        tiltStatus.textContent = 'Impossible d’obtenir le gyroscope. Vérifie les réglages de Safari.';
-        updateTiltUI();
-      });
-    } catch (err) {
-      tiltPermission = 'denied';
-      tiltStatus.textContent = 'Erreur d’accès au gyroscope. Ouvre le jeu dans Safari en HTTPS.';
-      updateTiltUI();
-    }
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+        DeviceOrientationEvent.requestPermission().then(function(r){
+          if (r === 'granted') window.addEventListener('deviceorientation', onOri);
+        }).catch(function(){});
+      } else window.addEventListener('deviceorientation', onOri);
+    } catch (err) {}
   }
-  updateTiltUI();
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') enableTilt();
 
   // ---------- éclairage ----------
   function shadeSphere(nx, ny, nz){
@@ -493,129 +419,163 @@
       ctx.fillText(['^','*','^','~','A'][(tick*3 + k*2 + o.wi)%5], sx + (k ? Math.sin(tick + k)*1.5 : 0), syb - k*chh*.9 - chh*.2);
     }
   }
-  function drawPlayer(sx, syb, moving){
-    ctx.save();
-    // Personnage 3D stylisé : volumes arrondis, matières et articulations.
-    var walk = moving ? Math.sin(phase) : 0;
-    var bounce = moving ? Math.abs(walk)*.045 : Math.sin(t*1.5)*.012;
-    var sc = Math.max(.85, Math.min(1.12, S));
-    ctx.translate(sx, syb - bounce*chh);
-    ctx.scale(cw*sc, chh*sc);
+  // ---------- le héros : squelette articulé rendu en volume ----------
+  var MAT = {skin:[238,196,166], shirt:[222,96,68], pants:[150,122,92], boot:[118,84,58], hair:[84,54,32], hat:[168,118,64], pack:[146,104,62], roll:[108,126,82], belt:[58,40,30], lamp:[255,208,112]};
+  MAT.skin.ks = .22; MAT.hat.ks = .12; MAT.boot.ks = .28; MAT.hair.ks = .35; MAT.shirt.ks = .1; MAT.pants.ks = .05; MAT.pack.ks = .08; MAT.belt.ks = .3; MAT.roll.ks = .05; MAT.lamp.ks = 0;
+  var HP = [], HRAMP = ['.',':','-','=','+','*','#','%','@','@'];
+  var heroAmp = 0, heroRun = 0, gait = 0, heroPpm = 50, HERO_ROWS = 9.2;
+
+  function drawHero(bx, by, Nn){
+    var cp = .848, sp = .53, ff = face;
+    var fX = Math.cos(ff), fZ = Math.sin(ff), rX = -Math.sin(ff), rZ = Math.cos(ff);
+    var ppm = heroPpm, prims = HP, tt = t, i, k;
+    prims.length = 0;
+    // locaux (droite, haut, avant) -> monde -> caméra
+    function add(ax,ay,az, bx2,by2,bz2, r, m){
+      var wax = rX*ax + fX*az, waz = rZ*ax + fZ*az, wbx = rX*bx2 + fX*bz2, wbz = rZ*bx2 + fZ*bz2;
+      prims.push({xa:wax, ya:ay*cp - waz*sp, za:ay*sp + waz*cp, xb:wbx, yb:by2*cp - wbz*sp, zb:by2*sp + wbz*cp, r:r*1.15, m:m});
+    }
+    var A = Math.min(1, heroAmp), R = heroRun;
+    var lean = A*(.05 + .12*R) + .02*Math.sin(tt*1.5)*(1 - A), sl = Math.sin(lean), cl = Math.cos(lean);
+
+    // jambes : on calcule les deux pour poser le bassin à la bonne hauteur
+    var legs = [], s, ph, th, kf, al;
+    for (k=0;k<2;k++){
+      s = k ? 1 : -1; ph = gait + (s > 0 ? Math.PI : 0);
+      th = A*(.5 + .22*R)*Math.sin(ph);
+      kf = A*(.12 + (.9 + .35*R)*Math.pow(Math.max(0, Math.cos(ph)), 1.4));
+      al = th - kf;
+      legs.push({s:s, th:th, al:al, ky:-(.45*Math.cos(th) + .45*Math.cos(al))});
+    }
+    var pY = .09 - Math.min(legs[0].ky, legs[1].ky) + .006*Math.sin(tt*1.8)*(1 - A);
+    var sway = .018*A*Math.sin(gait);
+    for (k=0;k<2;k++){
+      var lg = legs[k], hx = lg.s*.09 + sway;
+      var kx = hx + lg.s*.012, ky = pY - .45*Math.cos(lg.th), kz = .45*Math.sin(lg.th);
+      var axx = kx, ay = ky - .45*Math.cos(lg.al), az = kz + .45*Math.sin(lg.al);
+      var fp = clamp(lg.al*.7, -.7, .5), fcs = Math.cos(fp), fsn = Math.sin(fp);
+      add(hx,pY,0, kx,ky,kz, .078, MAT.pants);
+      add(kx,ky,kz, axx,ay,az, .06, MAT.pants);
+      add(axx,ay,az, axx,ay + .13,az - .13*Math.sin(lg.al)/Math.max(.2,Math.cos(lg.al))*0 , .066, MAT.boot);
+      add(axx,ay - .015,az - .055*fcs, axx,ay + .19*fsn,az + .19*fcs, .052, MAT.boot);
+    }
+    // tronc
+    var pz = 0, sdy = cl, sdz = sl;
+    add(-.088 + sway,pY,0, .088 + sway,pY,0, .108, MAT.pants);
+    add(sway,pY,pz, sway,pY + .27*sdy,.27*sdz, .108, MAT.shirt);
+    add(-.1 + sway,pY + .07,0, .1 + sway,pY + .07,0, .112, MAT.belt);
+    var c1y = pY + .4*sdy, c1z = .4*sdz;
+    add(-.085 + sway,c1y,c1z, .085 + sway,c1y,c1z, .125, MAT.shirt);
+    var breath = .004*Math.sin(tt*1.8);
+    var s0y = pY + .5*sdy + breath, s0z = .5*sdz, tw = .2*A*Math.sin(gait);
+    var shLx = sway - .19*Math.cos(tw), shLz = s0z - .19*Math.sin(tw), shRx = sway + .19*Math.cos(tw), shRz = s0z + .19*Math.sin(tw), shy = s0y - .025;
+    add(shLx,shy,shLz, shRx,shy,shRz, .062, MAT.shirt);
+    // cou et tête
+    var ny = pY + .54*sdy, nz = .54*sdz;
+    add(sway,ny,nz, sway,ny + .075,nz + .01, .046, MAT.skin);
+    var hy = ny + .165, hz = nz + .012 + lean*.05;
+    var hyaw = (.35*Math.sin(tt*.45) + .15*Math.sin(tt*1.1))*(1 - A)*.8 - tw*.5;
+    add(sway,hy,hz, sway,hy,hz, .105, MAT.skin);
+    add(sway + Math.sin(hyaw)*.098,hy - .015,hz + Math.cos(hyaw)*.1, sway + Math.sin(hyaw)*.098,hy - .015,hz + Math.cos(hyaw)*.1, .023, MAT.skin);
+    add(sway,hy + .025,hz - .03, sway,hy + .025,hz - .03, .112, MAT.hair);
+    add(sway,hy + .085,hz, sway,hy + .14,hz, .098, MAT.hat);
+    add(sway - .15,hy + .09,hz, sway + .15,hy + .09,hz, .026, MAT.hat);
+    add(sway,hy + .09,hz - .15, sway,hy + .09,hz + .15, .026, MAT.hat);
+    // sac à dos et couchage
+    var py2 = pY + .36*sdy;
+    add(sway,py2 - .1,-.17, sway,py2 + .12,-.17, .105, MAT.pack);
+    add(sway - .12,pY + .55*sdy,-.17, sway + .12,pY + .55*sdy,-.17, .055, MAT.roll);
+    // bras
+    var lamp = null, sg;
+    for (k=0;k<2;k++){
+      sg = k ? 1 : -1;
+      var shx = k ? shRx : shLx, shz = k ? shRz : shLz, tha, ep, dxu, dyu, dzu, dl;
+      if (sg > 0){ tha = .5 + .05*A*Math.sin(gait); ep = 1.17; }
+      else { tha = -A*(.55 + .25*R)*Math.sin(gait) + .04*Math.sin(tt*1.4)*(1 - A); ep = .12 + A*(.25 + .15*Math.sin(gait)) + R*A*.7; }
+      dxu = sg*.12; dyu = -Math.cos(tha); dzu = Math.sin(tha); dl = Math.sqrt(dxu*dxu + dyu*dyu + dzu*dzu);
+      var elx = shx + .29*dxu/dl, ely = shy + .29*dyu/dl, elz = shz + .29*dzu/dl;
+      var thf = tha + ep, fxx = sg*.06, fyy = -Math.cos(thf), fzz = Math.sin(thf), fl = Math.sqrt(fxx*fxx + fyy*fyy + fzz*fzz);
+      var wx = elx + .26*fxx/fl, wy = ely + .26*fyy/fl, wz = elz + .26*fzz/fl;
+      add(shx,shy,shz, elx,ely,elz, .05, MAT.shirt);
+      add(elx,ely,elz, wx,wy,wz, .042, MAT.skin);
+      add(wx,wy,wz, wx + .05*fxx/fl,wy + .05*fyy/fl,wz + .05*fzz/fl, .046, MAT.skin);
+      if (sg > 0){
+        var psi = .15*A*Math.sin(gait*2) + .06*Math.sin(tt*2.2);
+        var lx0 = wx + .05*fxx/fl, ly0 = wy - .13*Math.cos(psi), lz0 = wz + .05*fzz/fl + .13*Math.sin(psi);
+        add(lx0,ly0 + .06,lz0, lx0,ly0 + .085,lz0, .028, MAT.pack);
+        add(lx0,ly0,lz0, lx0,ly0,lz0, .062, MAT.lamp);
+        lamp = prims[prims.length - 1];
+      }
+    }
+
+    // lumière du soleil dans l'espace caméra
+    var lx = SUN[0], ly = SUN[2], lz = SUN[1];
+    var Lc = [lx, ly*cp - lz*sp, ly*sp + lz*cp], ll = Math.sqrt(Lc[0]*Lc[0] + Lc[1]*Lc[1] + Lc[2]*Lc[2]);
+    Lc[0] /= ll; Lc[1] /= ll; Lc[2] /= ll;
+
+    // rastérisation : une grille fine de caractères, 2x2 échantillons par case
+    var gw = cw*.55, gh = chh*.55, nxc = Math.ceil(1.5*ppm/gw) + 2, nyc = Math.ceil(2.15*ppm/gh) + 2;
+    var x0 = bx - nxc*gw/2, ytop = by - 2.05*ppm;
+    ctx.font = 'bold ' + Math.max(5.5, fs*.55).toFixed(1) + 'px ' + FONT;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-
-    function capsule(x1,y1,x2,y2,r,color1,color2){
-      var dx=x2-x1, dy=y2-y1, len=Math.sqrt(dx*dx+dy*dy);
-      ctx.save();
-      ctx.lineCap='round'; ctx.lineJoin='round';
-      ctx.strokeStyle='rgba(25,27,34,.72)'; ctx.lineWidth=(r*2+.12);
-      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
-      var g=ctx.createLinearGradient(x1-r,y1,x2+r,y2);
-      g.addColorStop(0,color1); g.addColorStop(.48,color2); g.addColorStop(1,color1);
-      ctx.strokeStyle=g; ctx.lineWidth=r*2;
-      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
-      ctx.strokeStyle='rgba(255,230,205,.22)'; ctx.lineWidth=Math.max(.035,r*.22);
-      ctx.beginPath(); ctx.moveTo(x1-r*.25,y1-r*.45); ctx.lineTo(x2-r*.25,y2-r*.45); ctx.stroke();
-      ctx.restore();
+    var np = prims.length, cj, ci, si, pi2;
+    for (cj=0;cj<nyc;cj++){
+      var sy = ytop + (cj + .5)*gh;
+      for (ci=0;ci<nxc;ci++){
+        var sxp = x0 + (ci + .5)*gw, cov = 0, sR = 0, sG = 0, sBl = 0, sL = 0, emit = false;
+        for (si=0;si<9;si++){
+          var qx = (sxp + ((si%3) - 1)/3*gw - bx)/ppm, qy = (by - (sy + (((si/3)|0) - 1)/3*gh))/ppm;
+          var z = -9, pr = null, nX = 0, nY = 0, nZ = 0;
+          for (pi2=0;pi2<np;pi2++){
+            var p = prims[pi2], dxs = p.xb - p.xa, dys = p.yb - p.ya, l2 = dxs*dxs + dys*dys, tp = 0;
+            if (l2 > 1e-9){ tp = ((qx - p.xa)*dxs + (qy - p.ya)*dys)/l2; tp = tp < 0 ? 0 : (tp > 1 ? 1 : tp); }
+            var ccx = p.xa + dxs*tp, ccy = p.ya + dys*tp, ccz = p.za + (p.zb - p.za)*tp;
+            var ddx = qx - ccx, ddy = qy - ccy, d2 = ddx*ddx + ddy*ddy, rr = p.r*p.r;
+            if (d2 > rr) continue;
+            var zz = ccz + Math.sqrt(rr - d2);
+            if (zz > z){ z = zz; pr = p; nX = ddx/p.r; nY = ddy/p.r; nZ = (zz - ccz)/p.r; }
+          }
+          if (!pr) continue;
+          cov++;
+          var m3 = pr.m, cr, cg, cb;
+          if (m3 === MAT.lamp){ cr = 255; cg = 226; cb = 150; emit = true; sL += 1.25; }
+          else {
+            var dif = nX*Lc[0] + nY*Lc[1] + nZ*Lc[2], d0 = dif > 0 ? dif : 0, nzp = nZ > 0 ? nZ : 0;
+            var hemi = .5 + .5*nY, ao = .8 + .2*hemi, amb = .6 + .4*hemi;
+            // lumière : soleil chaud, ombres froides, un peu de remplissage venant de la caméra
+            var lr = .52*amb + 1.0*d0 + .42*nzp, lg = .58*amb + .92*d0 + .4*nzp, lb2 = .86*amb + .76*d0 + .36*nzp;
+            cr = m3[0]*lr*ao; cg = m3[1]*lg*ao; cb = m3[2]*lb2*ao;
+            // reflet brillant (cuir, cheveux, peau, ceinture)
+            var hz = Lc[2] + 1, hl = Math.sqrt(Lc[0]*Lc[0] + Lc[1]*Lc[1] + hz*hz) || 1;
+            var sd = (nX*Lc[0] + nY*Lc[1] + nZ*hz)/hl;
+            if (sd > 0 && m3.ks){ var sp2 = Math.pow(sd, 26)*m3.ks*d0*255; cr += sp2; cg += sp2*.96; cb += sp2*.85; }
+            // contre-jour : liseré chaud sur les bords quand le soleil est derrière
+            var rim = Math.pow(1 - nZ, 2.2)*(.25 + .75*(Lc[2] < 0 ? -Lc[2] : 0))*(1 - Nn);
+            cr += 255*rim*.34; cg += 175*rim*.34; cb += 105*rim*.34;
+            // peau : un peu de rouge dans les zones à l'ombre
+            if (m3 === MAT.skin){ cr += 42*(1 - d0)*hemi; cg += 10*(1 - d0)*hemi; }
+            // lanterne : lumière chaude sur ce qui lui fait face, la nuit
+            if (Nn > .1 && lamp){
+              var dxl = lamp.xa - qx, dyl = lamp.ya - qy, dzl = lamp.za - z, dd = Math.sqrt(dxl*dxl + dyl*dyl + dzl*dzl) + .001;
+              var nl = (nX*dxl + nY*dyl + nZ*dzl)/dd, kk = Nn*1.1*(nl > 0 ? nl : 0)/(1 + (dd/.4)*(dd/.4));
+              cr += m3[0]*kk*1.1; cg += m3[1]*kk*.8; cb += m3[2]*kk*.45;
+            }
+            sL += (.3*cr + .59*cg + .11*cb)/255;
+          }
+          sR += cr; sG += cg; sBl += cb;
+        }
+        if (cov < 1) continue;
+        // fond noir sous le personnage : il se détache du terrain
+        ctx.fillStyle = '#000';
+        ctx.fillRect(sxp - gw/2 - .3, sy - gh/2 - .3, gw + .6, gh + .6);
+        if (cov < 2 && !emit) continue;
+        var lumA = sL/cov, idx = clamp(Math.floor(lumA*1.15*9*(.75 + .25*cov/9)), 0, 9);
+        var kc = 1.22/cov;
+        ctx.fillStyle = rgb(sR*kc, sG*kc, sBl*kc);
+        ctx.fillText(emit && lumA > 1 ? '@' : HRAMP[idx], sxp, sy);
+      }
     }
-    function joint(x,y,r,base,light){
-      var g=ctx.createRadialGradient(x-r*.35,y-r*.4,.03,x,y,r);
-      g.addColorStop(0,light); g.addColorStop(1,base);
-      ctx.fillStyle='rgba(25,27,34,.65)'; ctx.beginPath(); ctx.arc(x,y,r*1.12,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
-    }
-    function ellipse(x,y,rx,ry,fill){
-      ctx.fillStyle=fill; ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2); ctx.fill();
-    }
-    function rounded(x,y,w,h,r,fill,stroke){
-      ctx.fillStyle=fill; ctx.beginPath(); ctx.roundRect(x,y,w,h,r); ctx.fill();
-      if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.055;ctx.stroke();}
-    }
-
-    // Ombre douce ancrée au sol.
-    ctx.save(); ctx.globalAlpha=.34;
-    var shadow=ctx.createRadialGradient(0,.12,.08,0,.12,1.35);
-    shadow.addColorStop(0,'rgba(8,15,12,.9)'); shadow.addColorStop(1,'rgba(8,15,12,0)');
-    ellipse(0,.12,1.35,.34,shadow); ctx.restore();
-
-    var legA=walk*.32, legB=-walk*.32, armA=-walk*.28, armB=walk*.28;
-    // Jambes arrière puis avant, avec genoux réellement articulés.
-    capsule(-.34,-.92,-.39+legA,-.36,.19,'#263448','#64758e');
-    joint(-.39+legA,-.36,.19,'#39485d','#8495aa');
-    capsule(-.39+legA,-.36,-.48+legA,-.04,.16,'#29364a','#56647a');
-    capsule(.34,-.92,.39+legB,-.36,.19,'#263448','#78869a');
-    joint(.39+legB,-.36,.19,'#39485d','#9ba8b8');
-    capsule(.39+legB,-.36,.48+legB,-.04,.16,'#29364a','#64738a');
-    // Bottes en cuir, avec semelles et reflets.
-    ctx.save(); ctx.translate(-.48+legA,-.02); rounded(-.23,-.13,.56,.22,.09,'#25232a','#171a20');
-    rounded(-.18,-.19,.49,.16,.07,'#55483e','#25232a'); ctx.restore();
-    ctx.save(); ctx.translate(.48+legB,-.02); rounded(-.23,-.13,.56,.22,.09,'#25232a','#171a20');
-    rounded(-.18,-.19,.49,.16,.07,'#665346','#25232a'); ctx.restore();
-
-    // Bras : épaules, coudes et avant-bras animés indépendamment.
-    var leftEl=[-1.02+armA,-1.62], rightEl=[1.02+armB,-1.58];
-    capsule(-.67,-2.18,leftEl[0],leftEl[1],.22,'#713e37','#c27661');
-    joint(leftEl[0],leftEl[1],.19,'#925548','#d99a7c');
-    capsule(leftEl[0],leftEl[1],-.9+armA,-1.13,.145,'#713e37','#c98268');
-    joint(-.9+armA,-1.13,.14,'#b77961','#e2ad8d');
-    capsule(.67,-2.18,rightEl[0],rightEl[1],.22,'#713e37','#b86a59');
-    joint(rightEl[0],rightEl[1],.19,'#82473e','#d28c70');
-    capsule(rightEl[0],rightEl[1],.9+armB,-1.13,.145,'#713e37','#bd765f');
-    joint(.9+armB,-1.13,.14,'#a96a54','#e0a184');
-
-    // Veste : volume du torse et panneaux d'ombre.
-    ctx.beginPath(); ctx.moveTo(-.56,-2.35); ctx.quadraticCurveTo(-.68,-2.5,-.58,-2.65);
-    ctx.lineTo(-.48,-2.92); ctx.quadraticCurveTo(0,-3.08,.48,-2.92);
-    ctx.lineTo(.58,-2.65); ctx.quadraticCurveTo(.68,-2.5,.56,-2.35);
-    ctx.lineTo(.46,-1.65); ctx.quadraticCurveTo(0,-1.48,-.46,-1.65); ctx.closePath();
-    var coat=ctx.createLinearGradient(-.6,-2.7,.6,-1.7);
-    coat.addColorStop(0,'#743b38'); coat.addColorStop(.3,'#c45e50'); coat.addColorStop(.62,'#a94b43'); coat.addColorStop(1,'#633331');
-    ctx.fillStyle=coat; ctx.fill(); ctx.strokeStyle='#432b2d'; ctx.lineWidth=.07; ctx.stroke();
-    // Col, couture, fermeture et ceinture.
-    ctx.fillStyle='#e2b28d'; ctx.beginPath(); ctx.moveTo(-.23,-2.88);ctx.lineTo(0,-2.61);ctx.lineTo(.22,-2.88);ctx.lineTo(.12,-3.02);ctx.lineTo(-.12,-3.02);ctx.closePath();ctx.fill();
-    capsule(0,-2.63,0,-1.72,.025,'#452d2c','#f0a18a');
-    rounded(-.46,-1.82,.92,.13,.04,'#49362e');
-    rounded(-.11,-1.85,.22,.17,.035,'#c69b61','#654b37');
-    // Petit sac en bandoulière.
-    capsule(-.39,-2.78,.34,-1.78,.055,'#3b302b','#8b684b');
-    rounded(.18,-2.04,.3,.34,.08,'#75503a','#392c28');
-
-    // Cou et tête, proportions humaines légèrement stylisées.
-    rounded(-.17,-3.12,.34,.3,.1,'#b9785d');
-    ellipse(0,-3.62,.49,.57,'#302722');
-    var skin=ctx.createRadialGradient(-.16,-3.83,.05,.05,-3.58,.65);
-    skin.addColorStop(0,'#f0c49d'); skin.addColorStop(.72,'#c88c6d'); skin.addColorStop(1,'#855442');
-    ellipse(0,-3.61,.39,.48,skin);
-    // Oreilles et cheveux.
-    ellipse(-.39,-3.61,.1,.16,'#b9785d'); ellipse(.39,-3.61,.1,.16,'#a96d55');
-    ctx.beginPath();ctx.moveTo(-.4,-3.72);ctx.quadraticCurveTo(-.48,-4.25,-.08,-4.22);
-    ctx.quadraticCurveTo(.35,-4.32,.42,-3.82);ctx.lineTo(.28,-3.91);
-    ctx.quadraticCurveTo(.02,-4.02,-.18,-3.88);ctx.lineTo(-.4,-3.72);ctx.closePath();
-    var hair=ctx.createLinearGradient(-.3,-4.2,.3,-3.8);
-    hair.addColorStop(0,'#211d1b');hair.addColorStop(.55,'#514035');hair.addColorStop(1,'#29211e');
-    ctx.fillStyle=hair;ctx.fill();ctx.strokeStyle='#211c1a';ctx.lineWidth=.04;ctx.stroke();
-    // Visage lisible, regard orienté vers la direction de marche.
-    var look=Math.cos(face)>=0?1:-1;
-    ellipse(look*.14,-3.62,.045,.055,'#30251f');
-    ellipse(look*.15,-3.64,.015,.018,'#f5e4ce');
-    capsule(-.08,-3.43,.12,-3.42,.018,'#985f50','#d99b7c');
-
-    // Main et lanterne tenue à hauteur naturelle.
-    var handX=1.02+armB, handY=-1.05;
-    joint(handX,handY,.13,'#a96a54','#e7b08e');
-    var lanternX=handX+.12, lanternY=handY-.25;
-    ctx.save();
-    ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.2;
-    ctx.fillStyle='#ffb84f';ctx.beginPath();ctx.arc(lanternX,lanternY,.48,0,Math.PI*2);ctx.fill();
-    ctx.restore();
-    // Anse et corps de la lanterne.
-    ctx.strokeStyle='#57402d';ctx.lineWidth=.055;ctx.beginPath();
-    ctx.arc(lanternX,lanternY-.12,.17,Math.PI,0);ctx.stroke();
-    var glass=ctx.createLinearGradient(lanternX-.12,lanternY-.12,lanternX+.12,lanternY+.2);
-    glass.addColorStop(0,'#fff2b0');glass.addColorStop(.5,'#ffb84f');glass.addColorStop(1,'#b85b2e');
-    rounded(lanternX-.13,lanternY-.1,.26,.34,.045,glass,'#59402b');
-    ctx.fillStyle='#ffe9a0';ctx.fillRect(lanternX-.025,lanternY-.06,.05,.25);
-    ctx.restore();
-    return [sx + lanternX*cw*sc, syb - bounce*chh + lanternY*chh*sc];
+    return lamp ? [bx + lamp.xa*ppm, by - lamp.ya*ppm] : [bx, by - ppm];
   }
 
   // ---------- boucle ----------
@@ -642,12 +602,8 @@
     mag = 0;
     if (dx || dy){ var ln = Math.sqrt(dx*dx + dy*dy); dx /= ln; dy /= ln; mag = keys['shift'] ? 1 : .75; }
     if (joy){
-      var jx=joy.x-joy.ox, jy=joy.y-joy.oy, jl=Math.sqrt(jx*jx+jy*jy), R0=60*S;
-      if(jl>8*S){ mag=clamp(jl/R0,0,1); var localX=jx/jl, localY=jy/jl; dx=localX*Math.cos(face)-localY*Math.sin(face); dy=localX*Math.sin(face)+localY*Math.cos(face); }
-    }
-    if(aimJoy){
-      var ax=aimJoy.x-aimJoy.ox, ay=aimJoy.y-aimJoy.oy, al=Math.sqrt(ax*ax+ay*ay);
-      if(al>9*S){ var targetFace=Math.atan2(ay,ax), turn=targetFace-face; while(turn>Math.PI)turn-=Math.PI*2; while(turn< -Math.PI)turn+=Math.PI*2; face+=turn*Math.min(1,dt*14); }
+      var jx = joy.x - joy.ox, jy = joy.y - joy.oy, jl = Math.sqrt(jx*jx + jy*jy), R0 = 60*S;
+      if (jl > 8*S){ mag = clamp(jl/R0, 0, 1); dx = jx/jl; dy = jy/jl; }
     }
     var moved = 0;
     if (mag > .05){
@@ -656,9 +612,16 @@
       if (!solidAt(nx,py)) px = nx;
       if (!solidAt(px,ny)) py = ny;
       moved = Math.sqrt((px-ox)*(px-ox) + (py-oy)*(py-oy));
-      if(!aimJoy){ var fa=Math.atan2(dy,dx), dfa=fa-face; while(dfa>Math.PI)dfa-=2*Math.PI; while(dfa< -Math.PI)dfa+=2*Math.PI; face+=dfa*Math.min(1,dt*10); }
+      var fa = Math.atan2(dy,dx), dfa = fa - face;
+      while (dfa > Math.PI) dfa -= 2*Math.PI; while (dfa < -Math.PI) dfa += 2*Math.PI;
+      face += dfa*Math.min(1, dt*10);
     }
     phase += moved/(7*S);
+    heroPpm = chh*HERO_ROWS/1.95;
+    var spd = moved/Math.max(dt,.001);
+    heroAmp += (clamp(spd/(46*S),0,1.1) - heroAmp)*Math.min(1, dt*9);
+    heroRun += ((mag > .9 && moved > 0) ? 1 - heroRun : -heroRun)*Math.min(1, dt*6);
+    gait += moved/(heroPpm*1.25)*Math.PI*2;
     moveAcc += moved;
     if (moveAcc > 13*S){
       moveAcc = 0;
@@ -675,7 +638,7 @@
     // repères de vue
     if (haveRaw){
       bgx += (rawX - bgx)*Math.min(1, dt*.18); bgy += (rawY - bgy)*Math.min(1, dt*.18);
-      tgx = clamp((rawX - bgx)/tiltSensitivity, -1, 1); tgy = clamp((rawY - bgy)/(tiltSensitivity + 2), -1, 1);
+      tgx = clamp((rawX - bgx)/14, -1, 1); tgy = clamp((rawY - bgy)/16, -1, 1);
     }
     TX += (tgx - TX)*Math.min(1, dt*8); TY += (tgy - TY)*Math.min(1, dt*8);
     pf = 1 + TY*.4;
@@ -811,6 +774,7 @@
       }
     }
     var pObj = {t:9, key:py/chh};
+    toScreen(px, py, 0, left, top); pObj.sx = SX; pObj.sy = SY;
     list.push(pObj);
     list.sort(function(a,b){ return a.key - b.key; });
 
@@ -821,8 +785,8 @@
       ctx.fillStyle = 'rgba(5,18,10,' + (.42*day) + ')';
       for (i=0;i<list.length;i++){
         o = list[i];
-        if (o.t === 9 || o.t === 2 || (o.t === 0 && o.st === 5)) continue;
-        var hgt = o.t === 0 ? (o.st === 6 ? o.ry : o.st === 1 ? o.ht + o.ry*.8 : o.ht + o.ry*1.3) : (o.t === 1 ? 6 : o.h);
+        if (o.t === 2 || (o.t === 0 && o.st === 5)) continue;
+        var hgt = o.t === 0 ? (o.st === 6 ? o.ry : o.st === 1 ? o.ht + o.ry*.8 : o.ht + o.ry*1.3) : (o.t === 1 ? 6 : (o.t === 9 ? 4.2 : o.h));
         var rw = o.t === 0 ? (o.st === 1 ? 1 : (o.st === 6 ? o.rx : Math.min(o.rx,3))) : (o.t === 1 ? 3 : 0);
         var len = hgt*slen*.45, steps = Math.max(2, Math.round(len*1.2));
         for (var s2=1; s2<=steps; s2++){
@@ -867,7 +831,7 @@
       if (o.t === 9){
         toScreen(px, py, 0, left, top);
         ctx.save(); ctx.transform(1, 0, -shx, 1, shx*SY, 0);
-        lantern = drawPlayer(SX, SY, moving);
+        lantern = drawHero(SX, SY, N);
         ctx.restore();
         lantern = [lantern[0] + shx*(SY - lantern[1]), lantern[1]];
       } else {
@@ -895,36 +859,6 @@
     }
     ctx.globalAlpha = 1;
 
-    // Petits animaux paisibles qui se promènent dans les prairies et les bois.
-    if (day > .35 && critters.length < 7 && Math.random() < dt*.16){
-      var ax = camX + rnd(-W*.55, W*.55), ay = camY + rnd(-H*.55, H*.55), ak = kindAt(ax,ay);
-      if ((ak === 3 || ak === 4 || ak === 5) && !solidAt(ax,ay)){
-        var types = ['rabbit','rabbit','squirrel','deer'];
-        critters.push({x:ax,y:ay,vx:rnd(-7,7),vy:rnd(-5,5),ph:rnd(0,6.3),type:types[(Math.random()*types.length)|0],turn:rnd(1,4)});
-      }
-    }
-    for (i=critters.length-1;i>=0;i--){
-      var cr = critters[i]; cr.turn -= dt;
-      if (cr.turn <= 0){ cr.turn = rnd(1.5,4); cr.vx = rnd(-9,9); cr.vy = rnd(-6,6); }
-      var cnx = cr.x + cr.vx*dt, cny = cr.y + cr.vy*dt;
-      if (!solidAt(cnx,cny)){ cr.x = cnx; cr.y = cny; } else { cr.vx *= -1; cr.vy *= -1; }
-      toScreen(cr.x,cr.y,chh*(.15 + Math.sin(t*3+cr.ph)*.04),left,top);
-      if (SX < -70 || SX > W+70 || SY < -70 || SY > H+70){ critters.splice(i,1); continue; }
-      var facing = cr.vx >= 0 ? 1 : -1, hop = Math.max(0,Math.sin(t*5+cr.ph))*1.2*S;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold '+fs+'px '+FONT;
-      if (cr.type === 'rabbit'){
-        ctx.fillStyle = 'rgb(125,105,90)'; ctx.fillText(facing > 0 ? '(o)' : '(o)',SX,SY-hop);
-        ctx.fillStyle = 'rgb(205,190,170)'; ctx.fillText(' /|',SX-facing*cw*.2,SY-chh*.75-hop);
-        ctx.fillStyle = 'rgb(245,225,205)'; ctx.fillText('·',SX+facing*cw*.55,SY-hop);
-      } else if (cr.type === 'squirrel'){
-        ctx.fillStyle = 'rgb(175,105,55)'; ctx.fillText('ʕo)',SX,SY-hop);
-        ctx.fillStyle = 'rgb(225,165,95)'; ctx.fillText('~',SX-facing*cw*.65,SY-chh*.45-hop);
-      } else {
-        ctx.fillStyle = 'rgb(155,125,95)'; ctx.fillText('ʕ·ᴥ·ʔ',SX,SY-hop);
-        ctx.fillStyle = 'rgb(115,90,70)'; ctx.fillText('/|\\',SX,SY+chh*.65-hop);
-      }
-    }
-
     // papillons (jour)
     if (day > .5 && bflies.length < 9 && Math.random() < dt*.8){
       var bx = camX + rnd(-W*.5, W*.5), by = camY + rnd(-H*.5, H*.5), bk = kindAt(bx,by);
@@ -936,13 +870,6 @@
       var sp = Math.sqrt(bf.vx*bf.vx + bf.vy*bf.vy), mx = 38*S;
       if (sp > mx){ bf.vx *= mx/sp; bf.vy *= mx/sp; }
       bf.x += bf.vx*dt; bf.y += bf.vy*dt;
-      // Le promeneur attrape le papillon lorsqu'il passe tout près de lui.
-      var catchDx = bf.x - px, catchDy = bf.y - py;
-      if (catchDx*catchDx + catchDy*catchDy < Math.pow(19*S, 2)){
-        bflies.splice(i,1);
-        caughtButterflies++;
-        continue;
-      }
       toScreen(bf.x, bf.y, chh*(1.2 + Math.sin(t*2 + bf.ph)*.4), left, top);
       if (day < .35 || SX < -60 || SX > W+60 || SY < -60 || SY > H+60){ bflies.splice(i,1); continue; }
       ctx.fillStyle = bf.col;
@@ -1052,25 +979,6 @@
     ctx.globalAlpha = .5;
     ctx.fillStyle = 'rgb(240,240,230)';
     ctx.fillText((hh2 < 10 ? '0' : '') + hh2 + ':' + (mm < 10 ? '0' : '') + mm, W/2, H - chh*1.5 - 6);
-    // Petit compteur de papillons attrapés, en bas à droite.
-    ctx.save();
-    ctx.globalAlpha = .88;
-    ctx.font = 'bold ' + Math.max(12, fs) + 'px system-ui, sans-serif';
-    var countLabel = '🦋 ' + caughtButterflies;
-    var countW = ctx.measureText(countLabel).width + 22;
-    var countX = W - countW - 14, countY = H - 48;
-    ctx.fillStyle = 'rgba(20,30,28,.72)';
-    ctx.beginPath();
-    ctx.roundRect(countX, countY, countW, 32, 16);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.22)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = 'rgb(250,250,240)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(countLabel, countX + countW/2, countY + 16);
-    ctx.restore();
     if (hint > 0){
       hint -= dt;
       ctx.globalAlpha = Math.min(1, hint/1.5)*.85;
@@ -1094,12 +1002,6 @@
       ctx.globalAlpha = .8;
       ctx.fillText('@', joy.ox + kx, joy.oy + ky*.8);
     }
-    if(aimJoy){
-      var AR=60*S, ax2=aimJoy.x-aimJoy.ox, ay2=aimJoy.y-aimJoy.oy, al2=Math.sqrt(ax2*ax2+ay2*ay2);
-      if(al2>AR){ax2*=AR/al2;ay2*=AR/al2;}
-      ctx.save();ctx.globalAlpha=.48;ctx.fillStyle='rgba(225,235,255,.2)';ctx.beginPath();ctx.arc(aimJoy.ox,aimJoy.oy,AR,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(235,245,255,.6)';ctx.lineWidth=1.5;ctx.stroke();
-      ctx.globalAlpha=.9;ctx.fillStyle='rgba(190,220,255,.9)';ctx.beginPath();ctx.arc(aimJoy.ox+ax2,aimJoy.oy+ay2*.8,19*S,0,Math.PI*2);ctx.fill();ctx.fillStyle='#182a3a';ctx.font='bold '+Math.max(12,fs*.9)+'px '+FONT;ctx.fillText('↻',aimJoy.ox+ax2,aimJoy.oy+ay2*.8);ctx.restore();
-    } else { ctx.save();ctx.globalAlpha=.22;ctx.strokeStyle='rgba(220,235,255,.8)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(W-62*S,H-88*S,60*S,0,Math.PI*2);ctx.stroke();ctx.fillStyle='rgba(220,235,255,.8)';ctx.font='bold '+Math.max(10,fs*.7)+'px '+FONT;ctx.textAlign='center';ctx.fillText('PIVOT',W-62*S,H-88*S);ctx.restore(); }
     ctx.globalAlpha = 1;
     requestAnimationFrame(frame);
   }
