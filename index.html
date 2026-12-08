@@ -22,7 +22,7 @@
   var c = document.getElementById('c'), ctx = c.getContext('2d');
   var W, H, dpr, S, fs, cw, chh;
   var FONT = 'ui-monospace,Menlo,Consolas,monospace';
-  var HK = 9, WL = -.3, EX = 16;
+  var HK = 9, WL = -.3, EX = 16, DS = 1.5; // DS : échelle du décor — arbres, cabane, menhirs, feu et petits détails sont 1,5 fois plus grands, le héros ne change pas
   var chunks = new Map(), lastKey = -1, lastChunk = null;
   var px = 0, py = 0, camX = 0, camY = 0, camLift = 0, face = 0, phase = 0, moveAcc = 0, t = 0, last = performance.now(), tod = .36;
   var foot = [], ripples = [], flies = [], bflies = [], flocks = [], smoke = [], leaves = [], keys = {}, joy = null, mag = 0;
@@ -150,33 +150,33 @@
         if ((sk !== 3 && sk !== 4) || TE > .4) continue;
         var ccx = Math.floor(sx/cw), ccy = Math.floor(sy/chh), ty = hash2(a,b,24), dx, dy;
         if (ty < .5){
-          sites.push({x:ccx, y:ccy, rx:16, ry:7});
+          sites.push({x:ccx, y:ccy, rx:Math.round(16*DS), ry:Math.round(7*DS)});
           for (dy=-3;dy<=3;dy++) for (dx=-6;dx<=6;dx++){
             var dd = (dx/5.5)*(dx/5.5) + (dy/2.6)*(dy/2.6);
             if (dd > .72 && dd < 1.5) setOv(ccx+dx, ccy+dy, 2);
           }
           setOv(ccx-3, ccy, 3); setOv(ccx+3, ccy, 3); setOv(ccx-1, ccy+1, 3); setOv(ccx+1, ccy+1, 3); setOv(ccx, ccy, 1);
-          if (inChunk(ccx,ccy)){ objs.push({t:2, wi:ccx, wj:ccy}); lights.push({x:sx, y:sy, type:'fire', r:300}); }
+          if (inChunk(ccx,ccy)){ objs.push({t:2, wi:ccx, wj:ccy}); lights.push({x:sx, y:sy, type:'fire', r:300*DS}); }
         } else if (ty < .75){
-          sites.push({x:ccx, y:ccy, rx:22, ry:10});
+          sites.push({x:ccx, y:ccy, rx:Math.round(22*DS), ry:Math.round(10*DS)});
           for (q=0;q<12;q++){
             var an = q/12*Math.PI*2, sxc = ccx + Math.round(15*Math.cos(an)), syc = ccy + Math.round(7*Math.sin(an));
             setOv(sxc, syc, 4);
             if (inChunk(sxc,syc)) objs.push({t:3, wi:sxc, wj:syc, h:5 + ((hash2(sxc,syc,25)*4)|0)});
           }
           setOv(ccx-1, ccy, 5); setOv(ccx, ccy, 5); setOv(ccx+1, ccy, 5);
-          if (inChunk(ccx,ccy)) lights.push({x:sx, y:sy, type:'rune', r:200});
+          if (inChunk(ccx,ccy)) lights.push({x:sx, y:sy, type:'rune', r:200*DS});
         } else {
-          sites.push({x:ccx, y:ccy, rx:24, ry:9});
-          for (dy=-3;dy<=3;dy++) for (dx=-16;dx<=16;dx++) setOv(ccx+dx, ccy+dy, 6);
+          sites.push({x:ccx, y:ccy, rx:Math.round(24*DS), ry:Math.round(9*DS)});
+          for (dy=-Math.round(3*DS);dy<=Math.round(3*DS);dy++) for (dx=-Math.round(16*DS);dx<=Math.round(16*DS);dx++) setOv(ccx+dx, ccy+dy, 6);
           if (inChunk(ccx,ccy+3)) objs.push({t:1, wi:ccx, wj:ccy+3});
-          if (inChunk(ccx,ccy)) lights.push({x:sx, y:sy + chh*3, type:'cabin', r:280});
+          if (inChunk(ccx,ccy)) lights.push({x:sx, y:sy + chh*3, type:'cabin', r:280*DS});
         }
       }
     }
 
     // arbres, buissons, rochers
-    var TG = 8*chh;
+    var TG = 8*chh*DS;
     for (a=Math.floor(x0/TG); a<=Math.floor(x1/TG); a++){
       for (b=Math.floor(y0/TG); b<=Math.floor(y1/TG); b++){
         var tx = (a + hash2(a,b,11))*TG, ty2 = (b + hash2(a,b,12))*TG;
@@ -209,7 +209,7 @@
       }
     }
     // petits détails du monde : champignons, souches, roseaux, cailloux (ne bloquent pas)
-    var DG = 4*chh;
+    var DG = 4*chh*DS;
     for (a=Math.floor(x0/DG); a<=Math.floor(x1/DG); a++){
       for (b=Math.floor(y0/DG); b<=Math.floor(y1/DG); b++){
         var dx2 = (a + hash2(a,b,31))*DG, dy2 = (b + hash2(a,b,32))*DG;
@@ -520,7 +520,7 @@
     }
     ctx.fillStyle = P.stone[4];
     for (dx=-2;dx<=2;dx++) ctx.fillText('=', chx + dx*cw, syb - (WR + RR + 4)*chh);
-    if (Math.random() < dt*3) smoke.push({x:o.wi*cw + cw/2 + (HW - 5)*cw, y:o.wj*chh, z:(WR + RR + 5)*chh, age:0, seed:Math.random()*10});
+    if (Math.random() < dt*3) smoke.push({x:o.wi*cw + cw/2 + (HW - 5)*cw*DS, y:o.wj*chh, z:(WR + RR + 5)*chh*DS, age:0, seed:Math.random()*10});
   }
 
   function drawStone(o, sx, syb){
@@ -559,8 +559,7 @@
   var MAT = {skin:[238,196,166], shirt:[222,96,68], pants:[150,122,92], boot:[118,84,58], hair:[84,54,32], hat:[168,118,64], pack:[146,104,62], roll:[108,126,82], belt:[58,40,30], lamp:[255,208,112]};
   MAT.skin.ks = .22; MAT.hat.ks = .12; MAT.boot.ks = .28; MAT.hair.ks = .35; MAT.shirt.ks = .1; MAT.pants.ks = .05; MAT.pack.ks = .08; MAT.belt.ks = .3; MAT.roll.ks = .05; MAT.lamp.ks = 0;
   var HP = [], HRAMP = ['.',':','-','=','+','*','#','%','@','@'];
-  // échelle du monde : le héros mesure HERO_ROWS cases de haut (porte de cabane 8, murs 10, arbres 7 à 16) ; tout ce qui dépend de sa taille en dérive
-  var heroAmp = 0, heroRun = 0, gait = 0, heroPpm = 50, HERO_ROWS = 6;
+  var heroAmp = 0, heroRun = 0, gait = 0, heroPpm = 50, HERO_ROWS = 10;
 
   function drawHero(bx, by, Nn){
     var cp = .848, sp = .53, ff = face;
@@ -753,19 +752,18 @@
       while (dfa > Math.PI) dfa -= 2*Math.PI; while (dfa < -Math.PI) dfa += 2*Math.PI;
       face += dfa*Math.min(1, dt*10);
     }
-    var hs = HERO_ROWS/10; // pas et empreintes proportionnels à la taille du héros
-    phase += moved/(7*S*hs);
+    phase += moved/(7*S);
     heroPpm = chh*HERO_ROWS/1.95;
     var spd = moved/Math.max(dt,.001);
     heroAmp += (clamp(spd/(52*S),0,1.1) - heroAmp)*Math.min(1, dt*9);
     heroRun += ((mag > .9 && moved > 0) ? 1 - heroRun : -heroRun)*Math.min(1, dt*6);
     gait += moved/(heroPpm*1.25)*Math.PI*2;
     moveAcc += moved;
-    if (moveAcc > 13*S*hs){
+    if (moveAcc > 13*S){
       moveAcc = 0;
       var pk = kindAt(px,py), side = (Math.sin(phase) > 0 ? 1 : -1);
       if (pk === 1) ripples.push({x:px, y:py, age:0});
-      else if (pk >= 2) foot.push({x:px - Math.sin(face)*side*4*S*hs, y:py + Math.cos(face)*side*4*S*hs, age:0, snow:pk === 7});
+      else if (pk >= 2) foot.push({x:px - Math.sin(face)*side*4*S, y:py + Math.cos(face)*side*4*S, age:0, snow:pk === 7});
       if (foot.length > 140) foot.shift();
     }
     camX += (px - camX)*Math.min(1, dt*6);
@@ -911,11 +909,11 @@
       for (k=0;k<chn.objs.length;k++){
         o = chn.objs[k];
         var osx = o.wi*cw + cw/2 - left;
-        if (osx < -22*cw || osx > W + 22*cw) continue;
+        if (osx < -30*cw || osx > W + 30*cw) continue;
         var oL = chn.lf[(o.wj&31)*32 + (o.wi&31)]*chh*pf;
         osx -= KP*TX*(oL - camLiftPx);
         var osy = o.wj*chh + chh/2 - top - oL + camLiftPx;
-        if (osy < -chh*24 || osy > H + chh*4) continue;
+        if (osy < -chh*32 || osy > H + chh*4) continue;
         o.sx = osx; o.sy = osy; o.key = o.wj + .5;
         list.push(o);
       }
@@ -933,8 +931,9 @@
       for (i=0;i<list.length;i++){
         o = list[i];
         if (o.t === 2 || (o.t === 0 && (o.st === 5 || o.st === 7 || o.st === 10))) continue;
-        var hgt = o.t === 0 ? (o.st === 6 ? o.ry : o.st === 1 ? o.ht + o.ry*.8 : o.ht + o.ry*1.3) : (o.t === 1 ? 16 : (o.t === 9 ? HERO_ROWS : o.h));
+        var hgt = o.t === 0 ? (o.st === 6 ? o.ry : o.st === 1 ? o.ht + o.ry*.8 : o.ht + o.ry*1.3) : (o.t === 1 ? 16 : (o.t === 9 ? 10 : o.h));
         var rw = o.t === 0 ? (o.st === 1 ? 2 : (o.st === 6 ? o.rx : Math.min(o.rx,5))) : (o.t === 1 ? 10 : 0);
+        if (o.t !== 9){ hgt *= DS; rw *= DS; } // ombre du décor agrandi, celle du héros ne change pas
         var len = hgt*slen*.45, steps = Math.max(2, Math.round(len*1.2));
         for (var s2=1; s2<=steps; s2++){
           var fq = s2/steps;
@@ -983,6 +982,7 @@
         lantern = [lantern[0] + shx*(SY - lantern[1]), lantern[1]];
       } else {
         ctx.save(); ctx.transform(1, 0, -shx, 1, shx*o.sy, 0);
+        ctx.translate(o.sx, o.sy); ctx.scale(DS, DS); ctx.translate(-o.sx, -o.sy); // tout le décor est dessiné 1,5 fois plus grand autour de sa base
         if (o.t === 0) drawTree(o, o.sx, o.sy, wind);
         else if (o.t === 1) drawCabin(o, o.sx, o.sy, N, dt);
         else if (o.t === 2) drawFire(o, o.sx, o.sy, tick2);
