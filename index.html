@@ -37,7 +37,7 @@
   var HK = 6, WL = -.3, EX = 10;
   var chunks = new Map(), lastKey = -1, lastChunk = null;
   var px = 0, py = 0, camX = 0, camY = 0, camLift = 0, face = 0, phase = 0, moveAcc = 0, t = 0, last = performance.now(), tod = .36;
-  var foot = [], ripples = [], flies = [], bflies = [], critters = [], flocks = [], smoke = [], keys = {}, joy = null, mag = 0, caughtButterflies = 0;
+  var foot = [], ripples = [], flies = [], bflies = [], critters = [], flocks = [], smoke = [], keys = {}, joy = null, aimJoy = null, mag = 0, caughtButterflies = 0;
   var lmc, lm, glowWarm, glowCyan, TE = 0, TM = 0;
   var toast = {txt:'', t:0}, lastBiome = '', lastToast = -10, hint = 8, flockTimer = 12;
   var P = {}, SUN = [0,-.5,.8], SUNS = [0,-.3,.9], SX = 0, SY = 0;
@@ -323,12 +323,15 @@
   window.addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
   c.addEventListener('pointerdown', function(e){
     enableTilt();
-    if (joy) return;
-    joy = {id:e.pointerId, ox:e.clientX, oy:e.clientY, x:e.clientX, y:e.clientY};
+    var stick = {id:e.pointerId, ox:e.clientX, oy:e.clientY, x:e.clientX, y:e.clientY};
+    if (e.clientX > W*.5){ if (aimJoy) return; aimJoy = stick; } else { if (joy) return; joy = stick; }
     hint = Math.min(hint, 1.5);
   });
-  window.addEventListener('pointermove', function(e){ if (joy && e.pointerId === joy.id){ joy.x = e.clientX; joy.y = e.clientY; } });
-  function endJoy(e){ if (joy && e.pointerId === joy.id) joy = null; }
+  window.addEventListener('pointermove', function(e){
+    if (joy && e.pointerId === joy.id){ joy.x=e.clientX; joy.y=e.clientY; }
+    if (aimJoy && e.pointerId === aimJoy.id){ aimJoy.x=e.clientX; aimJoy.y=e.clientY; }
+  });
+  function endJoy(e){ if (joy && e.pointerId === joy.id) joy=null; if (aimJoy && e.pointerId === aimJoy.id) aimJoy=null; }
   window.addEventListener('pointerup', endJoy);
   window.addEventListener('pointercancel', endJoy);
 
@@ -639,8 +642,12 @@
     mag = 0;
     if (dx || dy){ var ln = Math.sqrt(dx*dx + dy*dy); dx /= ln; dy /= ln; mag = keys['shift'] ? 1 : .75; }
     if (joy){
-      var jx = joy.x - joy.ox, jy = joy.y - joy.oy, jl = Math.sqrt(jx*jx + jy*jy), R0 = 60*S;
-      if (jl > 8*S){ mag = clamp(jl/R0, 0, 1); dx = jx/jl; dy = jy/jl; }
+      var jx=joy.x-joy.ox, jy=joy.y-joy.oy, jl=Math.sqrt(jx*jx+jy*jy), R0=60*S;
+      if(jl>8*S){ mag=clamp(jl/R0,0,1); var localX=jx/jl, localY=jy/jl; dx=localX*Math.cos(face)-localY*Math.sin(face); dy=localX*Math.sin(face)+localY*Math.cos(face); }
+    }
+    if(aimJoy){
+      var ax=aimJoy.x-aimJoy.ox, ay=aimJoy.y-aimJoy.oy, al=Math.sqrt(ax*ax+ay*ay);
+      if(al>9*S){ var targetFace=Math.atan2(ay,ax), turn=targetFace-face; while(turn>Math.PI)turn-=Math.PI*2; while(turn< -Math.PI)turn+=Math.PI*2; face+=turn*Math.min(1,dt*14); }
     }
     var moved = 0;
     if (mag > .05){
@@ -649,9 +656,7 @@
       if (!solidAt(nx,py)) px = nx;
       if (!solidAt(px,ny)) py = ny;
       moved = Math.sqrt((px-ox)*(px-ox) + (py-oy)*(py-oy));
-      var fa = Math.atan2(dy,dx), dfa = fa - face;
-      while (dfa > Math.PI) dfa -= 2*Math.PI; while (dfa < -Math.PI) dfa += 2*Math.PI;
-      face += dfa*Math.min(1, dt*10);
+      if(!aimJoy){ var fa=Math.atan2(dy,dx), dfa=fa-face; while(dfa>Math.PI)dfa-=2*Math.PI; while(dfa< -Math.PI)dfa+=2*Math.PI; face+=dfa*Math.min(1,dt*10); }
     }
     phase += moved/(7*S);
     moveAcc += moved;
@@ -1089,6 +1094,12 @@
       ctx.globalAlpha = .8;
       ctx.fillText('@', joy.ox + kx, joy.oy + ky*.8);
     }
+    if(aimJoy){
+      var AR=60*S, ax2=aimJoy.x-aimJoy.ox, ay2=aimJoy.y-aimJoy.oy, al2=Math.sqrt(ax2*ax2+ay2*ay2);
+      if(al2>AR){ax2*=AR/al2;ay2*=AR/al2;}
+      ctx.save();ctx.globalAlpha=.48;ctx.fillStyle='rgba(225,235,255,.2)';ctx.beginPath();ctx.arc(aimJoy.ox,aimJoy.oy,AR,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(235,245,255,.6)';ctx.lineWidth=1.5;ctx.stroke();
+      ctx.globalAlpha=.9;ctx.fillStyle='rgba(190,220,255,.9)';ctx.beginPath();ctx.arc(aimJoy.ox+ax2,aimJoy.oy+ay2*.8,19*S,0,Math.PI*2);ctx.fill();ctx.fillStyle='#182a3a';ctx.font='bold '+Math.max(12,fs*.9)+'px '+FONT;ctx.fillText('↻',aimJoy.ox+ax2,aimJoy.oy+ay2*.8);ctx.restore();
+    } else { ctx.save();ctx.globalAlpha=.22;ctx.strokeStyle='rgba(220,235,255,.8)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(W-62*S,H-88*S,60*S,0,Math.PI*2);ctx.stroke();ctx.fillStyle='rgba(220,235,255,.8)';ctx.font='bold '+Math.max(10,fs*.7)+'px '+FONT;ctx.textAlign='center';ctx.fillText('PIVOT',W-62*S,H-88*S);ctx.restore(); }
     ctx.globalAlpha = 1;
     requestAnimationFrame(frame);
   }
