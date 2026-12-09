@@ -22,10 +22,10 @@
   var c = document.getElementById('c'), ctx = c.getContext('2d');
   var W, H, dpr, S, fs, cw, chh;
   var FONT = 'ui-monospace,Menlo,Consolas,monospace';
-  var HK = 9, WL = -.3, EX = 16, DS = 1.5; // DS : échelle du décor — arbres, cabane, menhirs, feu et petits détails sont 1,5 fois plus grands, le héros ne change pas
+  var HK = 9, WL = -.3, EX = 16;
   var chunks = new Map(), lastKey = -1, lastChunk = null;
   var px = 0, py = 0, camX = 0, camY = 0, camLift = 0, face = 0, phase = 0, moveAcc = 0, t = 0, last = performance.now(), tod = .36;
-  var foot = [], ripples = [], splash = [], flies = [], bflies = [], flocks = [], smoke = [], leaves = [], keys = {}, joy = null, mag = 0;
+  var foot = [], ripples = [], flies = [], bflies = [], flocks = [], smoke = [], keys = {}, joy = null, mag = 0;
   var lmc, lm, glowWarm, glowCyan, TE = 0, TM = 0;
   var toast = {txt:'', t:0}, lastBiome = '', lastToast = -10, hint = 8, flockTimer = 12;
   var P = {}, SUN = [0,-.5,.8], SUNS = [0,-.3,.9], SX = 0, SY = 0;
@@ -150,33 +150,33 @@
         if ((sk !== 3 && sk !== 4) || TE > .4) continue;
         var ccx = Math.floor(sx/cw), ccy = Math.floor(sy/chh), ty = hash2(a,b,24), dx, dy;
         if (ty < .5){
-          sites.push({x:ccx, y:ccy, rx:Math.round(16*DS), ry:Math.round(7*DS)});
+          sites.push({x:ccx, y:ccy, rx:16, ry:7});
           for (dy=-3;dy<=3;dy++) for (dx=-6;dx<=6;dx++){
             var dd = (dx/5.5)*(dx/5.5) + (dy/2.6)*(dy/2.6);
             if (dd > .72 && dd < 1.5) setOv(ccx+dx, ccy+dy, 2);
           }
           setOv(ccx-3, ccy, 3); setOv(ccx+3, ccy, 3); setOv(ccx-1, ccy+1, 3); setOv(ccx+1, ccy+1, 3); setOv(ccx, ccy, 1);
-          if (inChunk(ccx,ccy)){ objs.push({t:2, wi:ccx, wj:ccy}); lights.push({x:sx, y:sy, type:'fire', r:300*DS}); }
+          if (inChunk(ccx,ccy)){ objs.push({t:2, wi:ccx, wj:ccy}); lights.push({x:sx, y:sy, type:'fire', r:300}); }
         } else if (ty < .75){
-          sites.push({x:ccx, y:ccy, rx:Math.round(22*DS), ry:Math.round(10*DS)});
+          sites.push({x:ccx, y:ccy, rx:22, ry:10});
           for (q=0;q<12;q++){
             var an = q/12*Math.PI*2, sxc = ccx + Math.round(15*Math.cos(an)), syc = ccy + Math.round(7*Math.sin(an));
             setOv(sxc, syc, 4);
             if (inChunk(sxc,syc)) objs.push({t:3, wi:sxc, wj:syc, h:5 + ((hash2(sxc,syc,25)*4)|0)});
           }
           setOv(ccx-1, ccy, 5); setOv(ccx, ccy, 5); setOv(ccx+1, ccy, 5);
-          if (inChunk(ccx,ccy)) lights.push({x:sx, y:sy, type:'rune', r:200*DS});
+          if (inChunk(ccx,ccy)) lights.push({x:sx, y:sy, type:'rune', r:200});
         } else {
-          sites.push({x:ccx, y:ccy, rx:Math.round(24*DS), ry:Math.round(9*DS)});
-          for (dy=-Math.round(3*DS);dy<=Math.round(3*DS);dy++) for (dx=-Math.round(16*DS);dx<=Math.round(16*DS);dx++) setOv(ccx+dx, ccy+dy, 6);
+          sites.push({x:ccx, y:ccy, rx:24, ry:9});
+          for (dy=-3;dy<=3;dy++) for (dx=-16;dx<=16;dx++) setOv(ccx+dx, ccy+dy, 6);
           if (inChunk(ccx,ccy+3)) objs.push({t:1, wi:ccx, wj:ccy+3});
-          if (inChunk(ccx,ccy)) lights.push({x:sx, y:sy + chh*3, type:'cabin', r:280*DS});
+          if (inChunk(ccx,ccy)) lights.push({x:sx, y:sy + chh*3, type:'cabin', r:280});
         }
       }
     }
 
     // arbres, buissons, rochers
-    var TG = 8*chh*DS;
+    var TG = 8*chh;
     for (a=Math.floor(x0/TG); a<=Math.floor(x1/TG); a++){
       for (b=Math.floor(y0/TG); b<=Math.floor(y1/TG); b++){
         var tx = (a + hash2(a,b,11))*TG, ty2 = (b + hash2(a,b,12))*TG;
@@ -208,29 +208,6 @@
         }
       }
     }
-    // petits détails du monde : champignons, souches, roseaux, cailloux (ne bloquent pas)
-    var DG = 4*chh*DS;
-    for (a=Math.floor(x0/DG); a<=Math.floor(x1/DG); a++){
-      for (b=Math.floor(y0/DG); b<=Math.floor(y1/DG); b++){
-        var dx2 = (a + hash2(a,b,31))*DG, dy2 = (b + hash2(a,b,32))*DG;
-        var di = Math.floor(dx2/cw), dj = Math.floor(dy2/chh);
-        if (!inChunk(di,dj)) continue;
-        var didx = (dj - cj*32)*32 + (di - ci*32);
-        var dk = kind[didx];
-        if (dk === 0 || dk === 8 || ov[didx]) continue;
-        var h9 = hash2(a,b,33), blocked2 = false;
-        for (q=0;q<sites.length;q++){
-          var s2 = sites[q];
-          if (((di-s2.x)/(s2.rx+1))*((di-s2.x)/(s2.rx+1)) + ((dj-s2.y)/(s2.ry+1))*((dj-s2.y)/(s2.ry+1)) < 1){ blocked2 = true; break; }
-        }
-        if (blocked2) continue;
-        var sd2 = hash2(a,b,34);
-        if (dk === 1 && h9 < .45) objs.push({t:0, wi:di, wj:dj, st:9, ht:2 + ((sd2*2)|0), rx:2, ry:2, seed:sd2});
-        else if (dk === 5 && h9 < .3) objs.push({t:0, wi:di, wj:dj, st:7, ht:0, rx:2, ry:1, seed:sd2});
-        else if (dk === 5 && h9 < .45) objs.push({t:0, wi:di, wj:dj, st:8, ht:1, rx:2, ry:1, seed:sd2});
-        else if ((dk === 2 || dk === 6) && h9 < .4) objs.push({t:0, wi:di, wj:dj, st:10, ht:0, rx:3, ry:1, seed:sd2});
-      }
-    }
     return {kind:kind, hv:hv, ov:ov, lf:lf, gx:gx, gy:gy, objs:objs, lights:lights};
   }
   function chunkOf(ci,cj){
@@ -245,7 +222,6 @@
   function liftAt(x,y){ var wi = Math.floor(x/cw), wj = Math.floor(y/chh); return chunkOf(wi>>5, wj>>5).lf[(wj&31)*32 + (wi&31)]*chh; }
   function solidAt(x,y){
     var wi = Math.floor(x/cw), wj = Math.floor(y/chh), ch = chunkOf(wi>>5, wj>>5), i = (wj&31)*32 + (wi&31);
-    if (ch.kind[i] === 0) return true;
     var v = ch.ov[i];
     return v === 1 || v === 4 || v === 6 || v === 10;
   }
@@ -290,7 +266,7 @@
     lm = lmc.getContext('2d');
     glowWarm = makeGlow(255,175,80); glowCyan = makeGlow(110,230,220);
     buildPalettes();
-    foot = []; ripples = []; splash = []; flies = []; bflies = []; smoke = []; leaves = [];
+    foot = []; ripples = []; flies = []; bflies = []; smoke = [];
     placePlayer();
   }
   window.addEventListener('resize', resize); resize();
@@ -350,8 +326,8 @@
     if (typeof DeviceOrientationEvent === 'undefined'){ say('Gyroscope indisponible sur cet appareil'); return; }
     if (typeof DeviceOrientationEvent.requestPermission === 'function'){
       DeviceOrientationEvent.requestPermission().then(function(r){
-        if (r === 'granted') startGyro(); else say('Autorisation refusée');
-      }).catch(function(){ say('Gyroscope indisponible ici'); });
+        if (r === 'denied') say('Autorisation refusée'); else startGyro();
+      }).catch(function(){ startGyro(); });
     } else startGyro();
   });
   bC.addEventListener('click', function(){ if (haveRaw){ bgx = fX; bgy = fY; say('Vue recentrée'); } });
@@ -390,40 +366,6 @@
         ctx.fillStyle = P.rk[shade];
         ctx.fillText(['#','%','o','O'][(hash2(o.wi+dx,o.wj+dy,5)*4)|0], sx + dx*cw, syb + dy*chh);
       }
-      return;
-    }
-    if (o.st === 7){ // champignon
-      ctx.fillStyle = P.trunk[3]; ctx.fillText('|', sx, syb);
-      ctx.fillStyle = o.seed < .75 ? P.flw[0][3] : P.flw[2][3];
-      ctx.fillText('o', sx - cw, syb - chh); ctx.fillText('@', sx, syb - chh); ctx.fillText('o', sx + cw, syb - chh);
-      ctx.fillStyle = 'rgb(245,240,225)'; ctx.fillText('.', sx, syb - chh);
-      return;
-    }
-    if (o.st === 8){ // souche
-      ctx.fillStyle = P.wood[4];
-      ctx.fillText('=', sx - cw, syb - chh); ctx.fillText('o', sx, syb - chh); ctx.fillText('=', sx + cw, syb - chh);
-      ctx.fillStyle = P.trunk[2];
-      ctx.fillText('#', sx - cw, syb); ctx.fillText('#', sx, syb); ctx.fillText('#', sx + cw, syb);
-      if (o.seed < .5){ ctx.fillStyle = P.can[0][4]; ctx.fillText('"', sx + cw*1.6, syb - chh); }
-      return;
-    }
-    if (o.st === 9){ // roseaux
-      for (i=0;i<o.ht;i++){
-        var sw9 = wind*1.2*S*(i + 1)/o.ht;
-        ctx.fillStyle = P.can[0][2 + (i&1)];
-        ctx.fillText('|', sx - cw + sw9, syb - i*chh);
-        ctx.fillText('|', sx + sw9, syb - i*chh);
-        ctx.fillText('|', sx + cw + sw9, syb - i*chh);
-      }
-      ctx.fillStyle = P.can[2][3];
-      ctx.fillText('o', sx + wind*1.2*S, syb - o.ht*chh - chh*.4);
-      return;
-    }
-    if (o.st === 10){ // cailloux
-      ctx.fillStyle = P.rk[3];
-      ctx.fillText('o', sx - cw*1.5, syb); ctx.fillText('.', sx - cw*.4, syb); ctx.fillText('o', sx + cw*.8, syb);
-      ctx.fillStyle = P.stone[4];
-      ctx.fillText('o', sx + cw*1.8, syb);
       return;
     }
     // tronc
@@ -520,7 +462,7 @@
     }
     ctx.fillStyle = P.stone[4];
     for (dx=-2;dx<=2;dx++) ctx.fillText('=', chx + dx*cw, syb - (WR + RR + 4)*chh);
-    if (Math.random() < dt*3) smoke.push({x:o.wi*cw + cw/2 + (HW - 5)*cw*DS, y:o.wj*chh, z:(WR + RR + 5)*chh*DS, age:0, seed:Math.random()*10});
+    if (Math.random() < dt*3) smoke.push({x:o.wi*cw + cw/2 + (HW - 5)*cw, y:o.wj*chh, z:(WR + RR + 5)*chh, age:0, seed:Math.random()*10});
   }
 
   function drawStone(o, sx, syb){
@@ -559,20 +501,20 @@
   var MAT = {skin:[238,196,166], shirt:[222,96,68], pants:[150,122,92], boot:[118,84,58], hair:[84,54,32], hat:[168,118,64], pack:[146,104,62], roll:[108,126,82], belt:[58,40,30], lamp:[255,208,112]};
   MAT.skin.ks = .22; MAT.hat.ks = .12; MAT.boot.ks = .28; MAT.hair.ks = .35; MAT.shirt.ks = .1; MAT.pants.ks = .05; MAT.pack.ks = .08; MAT.belt.ks = .3; MAT.roll.ks = .05; MAT.lamp.ks = 0;
   var HP = [], HRAMP = ['.',':','-','=','+','*','#','%','@','@'];
-  var heroAmp = 0, heroRun = 0, gait = 0, heroPpm = 50, HERO_ROWS = 10;
+  var swimPh = 0, heroWade = 0, heroAmp = 0, heroRun = 0, gait = 0, heroPpm = 50, HERO_ROWS = 10;
 
-  function drawHero(bx, by, Nn, sub){
+  function drawHero(bx, by, Nn){
     var cp = .848, sp = .53, ff = face;
     var fX = Math.cos(ff), fZ = Math.sin(ff), rX = -Math.sin(ff), rZ = Math.cos(ff);
-    var ppm = heroPpm, prims = HP, tt = t, i, k;
+    var ppm = heroPpm, prims = HP, tt = t, i, k, D = heroWade*.42;
     prims.length = 0;
     // locaux (droite, haut, avant) -> monde -> caméra
     function add(ax,ay,az, bx2,by2,bz2, r, m){
       var wax = rX*ax + fX*az, waz = rZ*ax + fZ*az, wbx = rX*bx2 + fX*bz2, wbz = rZ*bx2 + fZ*bz2;
-      prims.push({xa:wax, ya:ay*cp - waz*sp, za:ay*sp + waz*cp, xb:wbx, yb:by2*cp - wbz*sp, zb:by2*sp + wbz*cp, r:r*1.15, m:m});
+      prims.push({xa:wax, ya:(ay - D)*cp - waz*sp, za:(ay - D)*sp + waz*cp, xb:wbx, yb:(by2 - D)*cp - wbz*sp, zb:(by2 - D)*sp + wbz*cp, r:r*1.15, m:m});
     }
-    var A = Math.min(1, heroAmp), R = heroRun;
-    var lean = A*(.05 + .12*R) + .02*Math.sin(tt*1.5)*(1 - A), sl = Math.sin(lean), cl = Math.cos(lean);
+    var A = Math.min(1, heroAmp), R = heroRun, sw = clamp((heroWade - 1)/1.9, 0, 1);
+    var lean = A*(.05 + .12*R) + .02*Math.sin(tt*1.5)*(1 - A) + sw*.28, sl = Math.sin(lean), cl = Math.cos(lean);
 
     // jambes : on calcule les deux pour poser le bassin à la bonne hauteur
     var legs = [], s, ph, th, kf, al;
@@ -580,10 +522,15 @@
       s = k ? 1 : -1; ph = gait + (s > 0 ? Math.PI : 0);
       th = A*(.5 + .22*R)*Math.sin(ph);
       kf = A*(.12 + (.9 + .35*R)*Math.pow(Math.max(0, Math.cos(ph)), 1.4));
-      al = th - kf;
+      if (sw > 0){
+        var sph = swimPh*2 + (s > 0 ? Math.PI : 0);
+        th = th*(1 - sw) + sw*.32*Math.sin(sph);
+        kf = kf*(1 - sw) + sw*(.25 + .22*Math.max(0, Math.cos(sph)));
+      }
+      kf *= 1 + .55*Math.min(1, heroWade)*(1 - sw); al = th - kf;
       legs.push({s:s, th:th, al:al, ky:-(.45*Math.cos(th) + .45*Math.cos(al))});
     }
-    var pY = .09 - Math.min(legs[0].ky, legs[1].ky) + .006*Math.sin(tt*1.8)*(1 - A);
+    var pY = .09 - Math.min(legs[0].ky, legs[1].ky) + .006*Math.sin(tt*1.8)*(1 - A) + sw*.03*Math.sin(tt*2.4);
     var sway = .018*A*Math.sin(gait);
     for (k=0;k<2;k++){
       var lg = legs[k], hx = lg.s*.09 + sway;
@@ -626,8 +573,11 @@
     for (k=0;k<2;k++){
       sg = k ? 1 : -1;
       var shx = k ? shRx : shLx, shz = k ? shRz : shLz, tha, ep, dxu, dyu, dzu, dl;
-      if (sg > 0){ tha = .5 + .05*A*Math.sin(gait); ep = 1.17; }
-      else { tha = -A*(.55 + .25*R)*Math.sin(gait) + .04*Math.sin(tt*1.4)*(1 - A); ep = .12 + A*(.25 + .15*Math.sin(gait)) + R*A*.7; }
+      if (sg > 0){ tha = lerp(.5 + .05*A*Math.sin(gait), 2.7 + .06*Math.sin(tt*2), sw); ep = lerp(1.17, .22, sw); }
+      else {
+        tha = lerp(-A*(.55 + .25*R)*Math.sin(gait) + .04*Math.sin(tt*1.4)*(1 - A), 1 + 1.6*Math.sin(swimPh), sw);
+        ep = lerp(.12 + A*(.25 + .15*Math.sin(gait)) + R*A*.7, .2 + .45*Math.max(0, Math.cos(swimPh)), sw);
+      }
       dxu = sg*.12; dyu = -Math.cos(tha); dzu = Math.sin(tha); dl = Math.sqrt(dxu*dxu + dyu*dyu + dzu*dzu);
       var elx = shx + .29*dxu/dl, ely = shy + .29*dyu/dl, elz = shz + .29*dzu/dl;
       var thf = tha + ep, fxx = sg*.06, fyy = -Math.cos(thf), fzz = Math.sin(thf), fl = Math.sqrt(fxx*fxx + fyy*fyy + fzz*fzz);
@@ -659,7 +609,6 @@
       var sy = ytop + (cj + .5)*gh;
       for (ci=0;ci<nxc;ci++){
         var sxp = x0 + (ci + .5)*gw, cov = 0, sR = 0, sG = 0, sBl = 0, sL = 0, emit = false;
-        if (sub > 0 && sy > by - sub*ppm) continue; // sous la ligne d'eau : on ne dessine pas, l'eau du terrain reste visible
         for (si=0;si<9;si++){
           var qx = (sxp + ((si%3) - 1)/3*gw - bx)/ppm, qy = (by - (sy + (((si/3)|0) - 1)/3*gh))/ppm;
           var z = -9, pr = null, nX = 0, nY = 0, nZ = 0;
@@ -674,8 +623,8 @@
           }
           if (!pr) continue;
           cov++;
-          var m3 = pr.m, cr, cg, cb;
-          if (m3 === MAT.lamp){ cr = 255; cg = 226; cb = 150; emit = true; sL += 1.25; }
+          var m3 = pr.m, cr, cg, cb, lumS;
+          if (m3 === MAT.lamp){ cr = 255; cg = 226; cb = 150; emit = true; lumS = 1.25; }
           else {
             var dif = nX*Lc[0] + nY*Lc[1] + nZ*Lc[2], d0 = dif > 0 ? dif : 0, nzp = nZ > 0 ? nZ : 0;
             var hemi = .5 + .5*nY, ao = .8 + .2*hemi, amb = .6 + .4*hemi;
@@ -697,8 +646,18 @@
               var nl = (nX*dxl + nY*dyl + nZ*dzl)/dd, kk = Nn*1.1*(nl > 0 ? nl : 0)/(1 + (dd/.4)*(dd/.4));
               cr += m3[0]*kk*1.1; cg += m3[1]*kk*.8; cb += m3[2]*kk*.45;
             }
-            sL += (.3*cr + .59*cg + .11*cb)/255;
+            lumS = (.3*cr + .59*cg + .11*cb)/255;
           }
+          // sous la surface de l'eau : bleuté, assombri, de plus en plus flou avec la profondeur
+          if (heroWade > .02){
+            var Yw = qy*cp + z*sp - .018*Math.sin(tt*3 + qx*9);
+            if (Yw < 0){
+              var dk = clamp(-Yw/.4, 0, 1), kw = .62 + .3*dk, dim = (1 - kw)*(1 - .4*dk);
+              cr = cr*dim + 38*kw; cg = cg*dim + 112*kw; cb = cb*dim + 168*kw;
+              lumS = ((.3*cr + .59*cg + .11*cb)/255)*.85;
+            }
+          }
+          sL += lumS;
           sR += cr; sG += cg; sBl += cb;
         }
         if (cov < 1) continue;
@@ -711,6 +670,17 @@
         ctx.fillStyle = rgb(sR*kc, sG*kc, sBl*kc);
         ctx.fillText(emit && lumA > 1 ? '@' : HRAMP[idx], sxp, sy);
       }
+    }
+    if (heroWade > .05){
+      ctx.font = 'bold ' + Math.max(6, fs*.8).toFixed(1) + 'px ' + FONT;
+      ctx.fillStyle = 'rgb(200,232,245)';
+      var nrg = 18, rxw = (.3 + .3*sw)*ppm, ryw = rxw*sp;
+      for (k=0;k<nrg;k++){
+        var an = k/nrg*Math.PI*2 + tt*.5;
+        ctx.globalAlpha = .8*Math.min(1, heroWade);
+        ctx.fillText(Math.sin(an*2 + tt*4) > 0 ? '~' : '-', bx + Math.cos(an)*rxw*(1 + .12*Math.sin(tt*3 + an*3)), by + Math.sin(an)*ryw);
+      }
+      ctx.globalAlpha = 1;
     }
     return lamp ? [bx + lamp.xa*ppm, by - lamp.ya*ppm] : [bx, by - ppm];
   }
@@ -744,7 +714,7 @@
     }
     var moved = 0;
     if (mag > .05){
-      var kd = kindAt(px,py), fac = (kd === 1 ? .55 : kd === 2 ? .9 : kd === 6 ? .7 : kd === 7 ? .65 : kd === 5 ? .9 : kd === 8 ? 1.1 : 1);
+      var kd = kindAt(px,py), fac = (kd === 0 ? .5 : kd === 1 ? .55 : kd === 2 ? .9 : kd === 6 ? .7 : kd === 7 ? .65 : kd === 5 ? .9 : kd === 8 ? 1.1 : 1);
       var v = 70*S*mag*(mag > .9 ? 1.45 : 1)*fac, nx = px + dx*v*dt, ny = py + dy*v*dt, ox = px, oy = py;
       if (!solidAt(nx,py)) px = nx;
       if (!solidAt(px,ny)) py = ny;
@@ -755,6 +725,9 @@
     }
     phase += moved/(7*S);
     heroPpm = chh*HERO_ROWS/1.95;
+    var kw = kindAt(px,py);
+    heroWade += ((kw === 0 ? 2.9 : (kw === 1 ? 1 : 0)) - heroWade)*Math.min(1, dt*4);
+    swimPh += dt*(1.4 + 3.4*Math.min(1, heroAmp));
     var spd = moved/Math.max(dt,.001);
     heroAmp += (clamp(spd/(52*S),0,1.1) - heroAmp)*Math.min(1, dt*9);
     heroRun += ((mag > .9 && moved > 0) ? 1 - heroRun : -heroRun)*Math.min(1, dt*6);
@@ -763,11 +736,7 @@
     if (moveAcc > 13*S){
       moveAcc = 0;
       var pk = kindAt(px,py), side = (Math.sin(phase) > 0 ? 1 : -1);
-      if (pk === 1){
-        ripples.push({x:px, y:py, age:0});
-        for (var s3=0;s3<3;s3++) splash.push({x:px + rnd(-14,14)*S, y:py + rnd(-8,8)*S, z:0.45*heroPpm, vx:rnd(-30,30)*S, vy:rnd(-20,20)*S, vz:rnd(25,55)*S, age:0, life:rnd(.6,.9), ch:['.','\'','°'][(Math.random()*3)|0]});
-        if (splash.length > 48) splash.splice(0, splash.length - 48);
-      }
+      if (pk <= 1) ripples.push({x:px, y:py, age:0});
       else if (pk >= 2) foot.push({x:px - Math.sin(face)*side*4*S, y:py + Math.cos(face)*side*4*S, age:0, snow:pk === 7});
       if (foot.length > 140) foot.shift();
     }
@@ -849,20 +818,14 @@
               if (sunHigh && ((hv*7 + (tick>>2))%311) === 0){ chr = '*'; col = 'rgb(255,250,225)'; }
               break;
             case 1:
-              if ((hv%13) === 0){ chr = 'o'; col = P.can[0][3]; }
-              else {
-                var w1 = Math.sin(wi*.3 + wj*.6 + t*1.8 + hv*.07);
-                chr = w1 > .2 ? '~' : (w1 > -.3 ? '.' : null);
-                col = P.k[1][((hv>>5) + tw8)&7][3];
-              }
+              var w1 = Math.sin(wi*.3 + wj*.6 + t*1.8 + hv*.07);
+              chr = w1 > .2 ? '~' : (w1 > -.3 ? '.' : null);
+              col = P.k[1][((hv>>5) + tw8)&7][3];
               if (sunHigh && ((hv*5 + (tick>>2))%331) === 0){ chr = '*'; col = 'rgb(255,250,230)'; }
               break;
             case 2:
-              if ((hv%17) === 0){ chr = '@'; col = P.flw[2][4]; }
-              else {
-                if (hv%3) chr = hv%2 ? '.' : ':';
-                col = P.k[2][vv][shade];
-              }
+              if (hv%3) chr = hv%2 ? '.' : ':';
+              col = P.k[2][vv][shade];
               break;
             case 3:
               chr = GR[(hv + ((t*.9 + wi*.17 + wj*.11 + wind*.5)|0))%5];
@@ -881,7 +844,6 @@
               break;
             case 7:
               chr = ['.',"'",'*','.'][hv%4]; col = P.k[7][vv][shade];
-              if (sunHigh && ((hv*3 + (tick>>2))%271) === 0){ chr = '*'; col = 'rgb(255,255,255)'; }
               break;
             default:
               chr = hv%2 ? ':' : '.'; col = P.k[8][vv][shade];
@@ -914,11 +876,11 @@
       for (k=0;k<chn.objs.length;k++){
         o = chn.objs[k];
         var osx = o.wi*cw + cw/2 - left;
-        if (osx < -30*cw || osx > W + 30*cw) continue;
+        if (osx < -22*cw || osx > W + 22*cw) continue;
         var oL = chn.lf[(o.wj&31)*32 + (o.wi&31)]*chh*pf;
         osx -= KP*TX*(oL - camLiftPx);
         var osy = o.wj*chh + chh/2 - top - oL + camLiftPx;
-        if (osy < -chh*32 || osy > H + chh*4) continue;
+        if (osy < -chh*24 || osy > H + chh*4) continue;
         o.sx = osx; o.sy = osy; o.key = o.wj + .5;
         list.push(o);
       }
@@ -935,10 +897,9 @@
       ctx.fillStyle = 'rgba(5,18,10,' + (.42*day) + ')';
       for (i=0;i<list.length;i++){
         o = list[i];
-        if (o.t === 2 || (o.t === 0 && (o.st === 5 || o.st === 7 || o.st === 10))) continue;
+        if (o.t === 2 || (o.t === 0 && o.st === 5) || (o.t === 9 && heroWade > .5)) continue;
         var hgt = o.t === 0 ? (o.st === 6 ? o.ry : o.st === 1 ? o.ht + o.ry*.8 : o.ht + o.ry*1.3) : (o.t === 1 ? 16 : (o.t === 9 ? 10 : o.h));
         var rw = o.t === 0 ? (o.st === 1 ? 2 : (o.st === 6 ? o.rx : Math.min(o.rx,5))) : (o.t === 1 ? 10 : 0);
-        if (o.t !== 9){ hgt *= DS; rw *= DS; } // ombre du décor agrandi, celle du héros ne change pas
         var len = hgt*slen*.45, steps = Math.max(2, Math.round(len*1.2));
         for (var s2=1; s2<=steps; s2++){
           var fq = s2/steps;
@@ -982,13 +943,11 @@
       if (o.t === 9){
         toScreen(px, py, 0, left, top);
         ctx.save(); ctx.transform(1, 0, -shx, 1, shx*SY, 0);
-        var sub = kindAt(px,py) === 1 ? 0.45 + 0.03*Math.sin(t*1.7) : 0; // dans l'eau peu profonde : pieds et bas des jambes sous la surface
-        lantern = drawHero(SX, SY, N, sub);
+        lantern = drawHero(SX, SY, N);
         ctx.restore();
         lantern = [lantern[0] + shx*(SY - lantern[1]), lantern[1]];
       } else {
         ctx.save(); ctx.transform(1, 0, -shx, 1, shx*o.sy, 0);
-        ctx.translate(o.sx, o.sy); ctx.scale(DS, DS); ctx.translate(-o.sx, -o.sy); // tout le décor est dessiné 1,5 fois plus grand autour de sa base
         if (o.t === 0) drawTree(o, o.sx, o.sy, wind);
         else if (o.t === 1) drawCabin(o, o.sx, o.sy, N, dt);
         else if (o.t === 2) drawFire(o, o.sx, o.sy, tick2);
@@ -1012,22 +971,6 @@
     }
     ctx.globalAlpha = 1;
 
-    // éclaboussures aux genoux quand on patauge dans l'eau peu profonde
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgb(200,235,245)';
-    for (i=splash.length-1;i>=0;i--){
-      var dr = splash[i];
-      dr.age += dt;
-      dr.vz -= 160*S*dt;
-      dr.z += dr.vz*dt; dr.x += dr.vx*dt; dr.y += dr.vy*dt;
-      if (dr.age > dr.life || dr.z < 0){ splash.splice(i,1); continue; }
-      toScreen(dr.x, dr.y, dr.z, left, top);
-      if (SX < -20 || SX > W+20 || SY < -20 || SY > H+20){ splash.splice(i,1); continue; }
-      ctx.globalAlpha = (1 - dr.age/dr.life)*.9;
-      ctx.fillText(dr.ch, SX, SY);
-    }
-    ctx.globalAlpha = 1;
-
     // papillons (jour)
     if (day > .5 && bflies.length < 9 && Math.random() < dt*.8){
       var bx = camX + rnd(-W*.5, W*.5), by = camY + rnd(-H*.5, H*.5), bk = kindAt(bx,by);
@@ -1043,21 +986,6 @@
       if (day < .35 || SX < -60 || SX > W+60 || SY < -60 || SY > H+60){ bflies.splice(i,1); continue; }
       ctx.fillStyle = bf.col;
       ctx.fillText(Math.sin(t*22 + bf.ph) > 0 ? 'x' : '+', SX, SY);
-    }
-
-    // feuilles qui tombent (forêt) et pétales qui dérivent (prairie fleurie)
-    var pkc = kindAt(px,py);
-    if (day > .4 && (pkc === 5 || pkc === 4) && leaves.length < 12 && Math.random() < dt*1.2){
-      var lx = camX + rnd(-W*.5, W*.5), ly = camY + rnd(-H*.5, H*.5);
-      leaves.push({x:lx, y:ly, z:chh*(3 + Math.random()*2), vx:rnd(-8,8), vy:rnd(-4,4), ph:rnd(0,6.3), col:(pkc === 5 ? P.can[2 + ((Math.random()*2)|0)][4] : P.flw[(Math.random()*6)|0][4])});
-    }
-    for (i=leaves.length-1;i>=0;i--){
-      var lf2 = leaves[i];
-      lf2.z -= 14*S*dt; lf2.x += (wind*6 + lf2.vx)*S*dt; lf2.y += lf2.vy*S*dt;
-      toScreen(lf2.x, lf2.y, lf2.z, left, top);
-      if (lf2.z < 0 || SX < -60 || SX > W+60 || SY < -60 || SY > H+60){ leaves.splice(i,1); continue; }
-      ctx.fillStyle = lf2.col;
-      ctx.fillText(Math.sin(t*3 + lf2.ph) > 0 ? ',' : '.', SX, SY);
     }
 
     // oiseaux qui passent (jour)
@@ -1155,7 +1083,7 @@
       ctx.font = 'bold ' + Math.round(fs*1.7) + 'px ' + FONT;
       ctx.fillStyle = 'rgb(245,240,225)';
       ctx.globalAlpha = Math.min(1, toast.t/1, (3.2 - toast.t)/.6)*.9;
-      ctx.fillText('~ ' + toast.txt + ' ~', W/2, chh*3);
+      ctx.fillText('~ ' + toast.txt + ' ~', W/2, 66 + chh);
       ctx.globalAlpha = 1;
     }
     var hr = tod*24, hh2 = Math.floor(hr), mm = Math.floor((hr - hh2)*60);
