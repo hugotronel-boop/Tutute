@@ -150,12 +150,19 @@
         if ((sk !== 3 && sk !== 4) || TE > .4) continue;
         var ccx = Math.floor(sx/cw), ccy = Math.floor(sy/chh), ty = hash2(a,b,24), dx, dy;
         if (ty < .5){
-          sites.push({x:ccx, y:ccy, rx:16, ry:7});
+          sites.push({x:ccx, y:ccy, rx:26, ry:11});
           for (dy=-3;dy<=3;dy++) for (dx=-6;dx<=6;dx++){
             var dd = (dx/5.5)*(dx/5.5) + (dy/2.6)*(dy/2.6);
             if (dd > .72 && dd < 1.5) setOv(ccx+dx, ccy+dy, 2);
           }
           setOv(ccx-3, ccy, 3); setOv(ccx+3, ccy, 3); setOv(ccx-1, ccy+1, 3); setOv(ccx+1, ccy+1, 3); setOv(ccx, ccy, 1);
+          var bdefs = [[-19,0,0],[19,0,Math.PI],[0,-5,Math.PI/2],[0,5,-Math.PI/2]];
+          for (q=0;q<bdefs.length;q++){
+            var bwi = ccx + bdefs[q][0], bwj = ccy + bdefs[q][1];
+            if (q < 2){ for (dy=-2;dy<=2;dy++) setOv(bwi, bwj + dy, 11); }
+            else { for (dx=-7;dx<=7;dx++) setOv(bwi + dx, bwj, 11); }
+            if (inChunk(bwi,bwj)) objs.push({t:4, wi:bwi, wj:bwj, fa:bdefs[q][2]});
+          }
           if (inChunk(ccx,ccy)){ objs.push({t:2, wi:ccx, wj:ccy}); lights.push({x:sx, y:sy, type:'fire', r:300}); }
         } else if (ty < .75){
           sites.push({x:ccx, y:ccy, rx:22, ry:10});
@@ -219,11 +226,12 @@
     return ch;
   }
   function kindAt(x,y){ var wi = Math.floor(x/cw), wj = Math.floor(y/chh); return chunkOf(wi>>5, wj>>5).kind[(wj&31)*32 + (wi&31)]; }
+  function ovAt(x,y){ var wi = Math.floor(x/cw), wj = Math.floor(y/chh); return chunkOf(wi>>5, wj>>5).ov[(wj&31)*32 + (wi&31)]; }
   function liftAt(x,y){ var wi = Math.floor(x/cw), wj = Math.floor(y/chh); return chunkOf(wi>>5, wj>>5).lf[(wj&31)*32 + (wi&31)]*chh; }
   function solidAt(x,y){
     var wi = Math.floor(x/cw), wj = Math.floor(y/chh), ch = chunkOf(wi>>5, wj>>5), i = (wj&31)*32 + (wi&31);
     var v = ch.ov[i];
-    return v === 1 || v === 4 || v === 6 || v === 10;
+    return v === 1 || v === 4 || v === 6 || v === 10 || (v === 11 && !benchPass);
   }
   // position à l'écran d'un point du monde, à une hauteur z (en pixels)
   function toScreen(wx, wy, z, left, top){
@@ -501,20 +509,128 @@
   var MAT = {skin:[238,196,166], shirt:[222,96,68], pants:[150,122,92], boot:[118,84,58], hair:[84,54,32], hat:[168,118,64], pack:[146,104,62], roll:[108,126,82], belt:[58,40,30], lamp:[255,208,112]};
   MAT.skin.ks = .22; MAT.hat.ks = .12; MAT.boot.ks = .28; MAT.hair.ks = .35; MAT.shirt.ks = .1; MAT.pants.ks = .05; MAT.pack.ks = .08; MAT.belt.ks = .3; MAT.roll.ks = .05; MAT.lamp.ks = 0;
   var HP = [], HRAMP = ['.',':','-','=','+','*','#','%','@','@'];
+  var sitting = false, sitAmt = 0, sitBench = null, sitU = 0, loadP = 0, sitCool = 0, benchPass = false, benchM = null, benchesVis = [], heroScr = [0,0], BP = [];
   var swimPh = 0, heroWade = 0, heroAmp = 0, heroRun = 0, gait = 0, heroPpm = 50, HERO_ROWS = 10;
 
-  function drawHero(bx, by, Nn){
-    var cp = .848, sp = .53, ff = face;
-    var fX = Math.cos(ff), fZ = Math.sin(ff), rX = -Math.sin(ff), rZ = Math.cos(ff);
-    var ppm = heroPpm, prims = HP, tt = t, i, k, D = heroWade*.42;
-    prims.length = 0;
-    // locaux (droite, haut, avant) -> monde -> caméra
-    function add(ax,ay,az, bx2,by2,bz2, r, m){
-      var wax = rX*ax + fX*az, waz = rZ*ax + fZ*az, wbx = rX*bx2 + fX*bz2, wbz = rZ*bx2 + fZ*bz2;
-      prims.push({xa:wax, ya:(ay - D)*cp - waz*sp, za:(ay - D)*sp + waz*cp, xb:wbx, yb:(by2 - D)*cp - wbz*sp, zb:(by2 - D)*sp + wbz*cp, r:r*1.15, m:m});
+  var CP = .848, SP = .53;
+  MAT.plank = [178,130,88]; MAT.plank.ks = .2; MAT.bleg = [100,72,50]; MAT.bleg.ks = .1;
+  // adaptateur : coordonnées locales (droite, haut, avant) -> caméra, avec décalage éventuel dans le monde (en mètres)
+  function mkAdd(prims, yaw, D, zOff, wox, woz){
+    var fX = Math.cos(yaw), fZ = Math.sin(yaw), rX = -Math.sin(yaw), rZ = Math.cos(yaw), cp = CP, sp = SP;
+    return function(ax,ay,az, bx2,by2,bz2, r, m){
+      az += zOff; bz2 += zOff; ay -= D; by2 -= D;
+      var wax = rX*ax + fX*az + wox, waz = rZ*ax + fZ*az + woz, wbx = rX*bx2 + fX*bz2 + wox, wbz = rZ*bx2 + fZ*bz2 + woz;
+      prims.push({xa:wax, ya:ay*cp - waz*sp, za:ay*sp + waz*cp, xb:wbx, yb:by2*cp - wbz*sp, zb:by2*sp + wbz*cp, r:r*1.15, m:m});
+    };
+  }
+  // un banc en bois : assise, dossier incliné, accoudoirs et pieds
+  function benchPrims(add){
+    var i, z, xs = [-.72, .72], j;
+    for (i=0;i<4;i++){ z = -.21 + i*.14; add(-.8,.46,z, .8,.46,z, .035, MAT.plank); }
+    for (i=0;i<3;i++){ z = -.25 - i*.03; add(-.8,.62 + i*.13,z, .8,.62 + i*.13,z, .032, MAT.plank); }
+    for (j=0;j<2;j++){
+      var x = xs[j];
+      add(x,.42,-.22, x,.97,-.31, .04, MAT.bleg);
+      add(x,0,-.2, x,.45,-.2, .045, MAT.bleg);
+      add(x,0,.2, x,.45,.2, .045, MAT.bleg);
+      add(x,.62,-.25, x,.62,.22, .033, MAT.plank);
     }
+  }
+  function drawBench(o, sx, syb, N){
+    BP.length = 0;
+    benchPrims(mkAdd(BP, o.fa, 0, 0, 0, 0));
+    rasterPrims(BP, sx, syb, heroPpm, N, null, false, 1.15, 1.2);
+  }
+
+  // rastérisation partagée : une grille fine de caractères, 3x3 échantillons par case, z-buffer
+  function rasterPrims(prims, bx, by, ppm, Nn, lamp, water, bw, bh){
+    var cp = CP, sp = SP, tt = t;
+    // lumière du soleil dans l'espace caméra
+    var lx = SUN[0], ly = SUN[2], lz = SUN[1];
+    var Lc = [lx, ly*cp - lz*sp, ly*sp + lz*cp], ll = Math.sqrt(Lc[0]*Lc[0] + Lc[1]*Lc[1] + Lc[2]*Lc[2]);
+    Lc[0] /= ll; Lc[1] /= ll; Lc[2] /= ll;
+
+    // rastérisation : une grille fine de caractères, 2x2 échantillons par case
+    var gw = cw*.6, gh = chh*.6, nxc = Math.ceil(2*bw*ppm/gw) + 2, nyc = Math.ceil((bh + .1)*ppm/gh) + 2;
+    var x0 = bx - nxc*gw/2, ytop = by - bh*ppm;
+    ctx.font = 'bold ' + Math.max(5.5, fs*.6).toFixed(1) + 'px ' + FONT;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var np = prims.length, cj, ci, si, pi2;
+    for (cj=0;cj<nyc;cj++){
+      var sy = ytop + (cj + .5)*gh;
+      for (ci=0;ci<nxc;ci++){
+        var sxp = x0 + (ci + .5)*gw, cov = 0, sR = 0, sG = 0, sBl = 0, sL = 0, emit = false;
+        for (si=0;si<9;si++){
+          var qx = (sxp + ((si%3) - 1)/3*gw - bx)/ppm, qy = (by - (sy + (((si/3)|0) - 1)/3*gh))/ppm;
+          var z = -9, pr = null, nX = 0, nY = 0, nZ = 0;
+          for (pi2=0;pi2<np;pi2++){
+            var p = prims[pi2], dxs = p.xb - p.xa, dys = p.yb - p.ya, l2 = dxs*dxs + dys*dys, tp = 0;
+            if (l2 > 1e-9){ tp = ((qx - p.xa)*dxs + (qy - p.ya)*dys)/l2; tp = tp < 0 ? 0 : (tp > 1 ? 1 : tp); }
+            var ccx = p.xa + dxs*tp, ccy = p.ya + dys*tp, ccz = p.za + (p.zb - p.za)*tp;
+            var ddx = qx - ccx, ddy = qy - ccy, d2 = ddx*ddx + ddy*ddy, rr = p.r*p.r;
+            if (d2 > rr) continue;
+            var zz = ccz + Math.sqrt(rr - d2);
+            if (zz > z){ z = zz; pr = p; nX = ddx/p.r; nY = ddy/p.r; nZ = (zz - ccz)/p.r; }
+          }
+          if (!pr) continue;
+          cov++;
+          var m3 = pr.m, cr, cg, cb, lumS;
+          if (m3 === MAT.lamp){ cr = 255; cg = 226; cb = 150; emit = true; lumS = 1.25; }
+          else {
+            var dif = nX*Lc[0] + nY*Lc[1] + nZ*Lc[2], d0 = dif > 0 ? dif : 0, nzp = nZ > 0 ? nZ : 0;
+            var hemi = .5 + .5*nY, ao = .8 + .2*hemi, amb = .6 + .4*hemi;
+            // lumière : soleil chaud, ombres froides, un peu de remplissage venant de la caméra
+            var lr = .52*amb + 1.0*d0 + .42*nzp, lg = .58*amb + .92*d0 + .4*nzp, lb2 = .86*amb + .76*d0 + .36*nzp;
+            cr = m3[0]*lr*ao; cg = m3[1]*lg*ao; cb = m3[2]*lb2*ao;
+            // reflet brillant (cuir, cheveux, peau, ceinture)
+            var hz = Lc[2] + 1, hl = Math.sqrt(Lc[0]*Lc[0] + Lc[1]*Lc[1] + hz*hz) || 1;
+            var sd = (nX*Lc[0] + nY*Lc[1] + nZ*hz)/hl;
+            if (sd > 0 && m3.ks){ var sp2 = Math.pow(sd, 26)*m3.ks*d0*255; cr += sp2; cg += sp2*.96; cb += sp2*.85; }
+            // contre-jour : liseré chaud sur les bords quand le soleil est derrière
+            var rim = Math.pow(1 - nZ, 2.2)*(.25 + .75*(Lc[2] < 0 ? -Lc[2] : 0))*(1 - Nn);
+            cr += 255*rim*.34; cg += 175*rim*.34; cb += 105*rim*.34;
+            // peau : un peu de rouge dans les zones à l'ombre
+            if (m3 === MAT.skin){ cr += 42*(1 - d0)*hemi; cg += 10*(1 - d0)*hemi; }
+            // lanterne : lumière chaude sur ce qui lui fait face, la nuit
+            if (Nn > .1 && lamp){
+              var dxl = lamp.xa - qx, dyl = lamp.ya - qy, dzl = lamp.za - z, dd = Math.sqrt(dxl*dxl + dyl*dyl + dzl*dzl) + .001;
+              var nl = (nX*dxl + nY*dyl + nZ*dzl)/dd, kk = Nn*1.1*(nl > 0 ? nl : 0)/(1 + (dd/.4)*(dd/.4));
+              cr += m3[0]*kk*1.1; cg += m3[1]*kk*.8; cb += m3[2]*kk*.45;
+            }
+            lumS = (.3*cr + .59*cg + .11*cb)/255;
+          }
+          // sous la surface de l'eau : bleuté, assombri, de plus en plus flou avec la profondeur
+          if (water && heroWade > .02){
+            var Yw = qy*cp + z*sp - .018*Math.sin(tt*3 + qx*9);
+            if (Yw < 0){
+              var dk = clamp(-Yw/.4, 0, 1), kw = .62 + .3*dk, dim = (1 - kw)*(1 - .4*dk);
+              cr = cr*dim + 38*kw; cg = cg*dim + 112*kw; cb = cb*dim + 168*kw;
+              lumS = ((.3*cr + .59*cg + .11*cb)/255)*.85;
+            }
+          }
+          sL += lumS;
+          sR += cr; sG += cg; sBl += cb;
+        }
+        if (cov < 1) continue;
+        // fond noir sous le personnage : il se détache du terrain
+        ctx.fillStyle = '#000';
+        ctx.fillRect(sxp - gw/2 - .3, sy - gh/2 - .3, gw + .6, gh + .6);
+        if (cov < 2 && !emit) continue;
+        var lumA = sL/cov, idx = clamp(Math.floor(lumA*1.15*9*(.75 + .25*cov/9)), 0, 9);
+        var kc = 1.22/cov;
+        ctx.fillStyle = rgb(sR*kc, sG*kc, sBl*kc);
+        ctx.fillText(emit && lumA > 1 ? '@' : HRAMP[idx], sxp, sy);
+      }
+    }
+  }
+
+  function drawHero(bx, by, Nn){
+    var cp = CP, sp = SP, ppm = heroPpm, prims = HP, tt = t, i, k, D = heroWade*.42;
+    var sit = sitAmt, zOff = -.1*sit;
+    prims.length = 0;
+    var add = mkAdd(prims, face, D, zOff, 0, 0);
     var A = Math.min(1, heroAmp), R = heroRun, sw = clamp((heroWade - 1)/1.9, 0, 1);
-    var lean = A*(.05 + .12*R) + .02*Math.sin(tt*1.5)*(1 - A) + sw*.28, sl = Math.sin(lean), cl = Math.cos(lean);
+    var lean = (A*(.05 + .12*R) + .02*Math.sin(tt*1.5)*(1 - A) + sw*.28)*(1 - sit) - .06*sit, sl = Math.sin(lean), cl = Math.cos(lean);
 
     // jambes : on calcule les deux pour poser le bassin à la bonne hauteur
     var legs = [], s, ph, th, kf, al;
@@ -527,6 +643,7 @@
         th = th*(1 - sw) + sw*.32*Math.sin(sph);
         kf = kf*(1 - sw) + sw*(.25 + .22*Math.max(0, Math.cos(sph)));
       }
+      th = lerp(th, 1.45, sit); kf = lerp(kf, 1.35, sit);
       kf *= 1 + .55*Math.min(1, heroWade)*(1 - sw); al = th - kf;
       legs.push({s:s, th:th, al:al, ky:-(.45*Math.cos(th) + .45*Math.cos(al))});
     }
@@ -578,6 +695,7 @@
         tha = lerp(-A*(.55 + .25*R)*Math.sin(gait) + .04*Math.sin(tt*1.4)*(1 - A), 1 + 1.6*Math.sin(swimPh), sw);
         ep = lerp(.12 + A*(.25 + .15*Math.sin(gait)) + R*A*.7, .2 + .45*Math.max(0, Math.cos(swimPh)), sw);
       }
+      tha = lerp(tha, sg > 0 ? .35 : .5, sit); ep = lerp(ep, sg > 0 ? 1.15 : .95, sit);
       dxu = sg*.12; dyu = -Math.cos(tha); dzu = Math.sin(tha); dl = Math.sqrt(dxu*dxu + dyu*dyu + dzu*dzu);
       var elx = shx + .29*dxu/dl, ely = shy + .29*dyu/dl, elz = shz + .29*dzu/dl;
       var thf = tha + ep, fxx = sg*.06, fyy = -Math.cos(thf), fzz = Math.sin(thf), fl = Math.sqrt(fxx*fxx + fyy*fyy + fzz*fzz);
@@ -594,83 +712,12 @@
       }
     }
 
-    // lumière du soleil dans l'espace caméra
-    var lx = SUN[0], ly = SUN[2], lz = SUN[1];
-    var Lc = [lx, ly*cp - lz*sp, ly*sp + lz*cp], ll = Math.sqrt(Lc[0]*Lc[0] + Lc[1]*Lc[1] + Lc[2]*Lc[2]);
-    Lc[0] /= ll; Lc[1] /= ll; Lc[2] /= ll;
-
-    // rastérisation : une grille fine de caractères, 2x2 échantillons par case
-    var gw = cw*.6, gh = chh*.6, nxc = Math.ceil(1.5*ppm/gw) + 2, nyc = Math.ceil(2.15*ppm/gh) + 2;
-    var x0 = bx - nxc*gw/2, ytop = by - 2.05*ppm;
-    ctx.font = 'bold ' + Math.max(5.5, fs*.6).toFixed(1) + 'px ' + FONT;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    var np = prims.length, cj, ci, si, pi2;
-    for (cj=0;cj<nyc;cj++){
-      var sy = ytop + (cj + .5)*gh;
-      for (ci=0;ci<nxc;ci++){
-        var sxp = x0 + (ci + .5)*gw, cov = 0, sR = 0, sG = 0, sBl = 0, sL = 0, emit = false;
-        for (si=0;si<9;si++){
-          var qx = (sxp + ((si%3) - 1)/3*gw - bx)/ppm, qy = (by - (sy + (((si/3)|0) - 1)/3*gh))/ppm;
-          var z = -9, pr = null, nX = 0, nY = 0, nZ = 0;
-          for (pi2=0;pi2<np;pi2++){
-            var p = prims[pi2], dxs = p.xb - p.xa, dys = p.yb - p.ya, l2 = dxs*dxs + dys*dys, tp = 0;
-            if (l2 > 1e-9){ tp = ((qx - p.xa)*dxs + (qy - p.ya)*dys)/l2; tp = tp < 0 ? 0 : (tp > 1 ? 1 : tp); }
-            var ccx = p.xa + dxs*tp, ccy = p.ya + dys*tp, ccz = p.za + (p.zb - p.za)*tp;
-            var ddx = qx - ccx, ddy = qy - ccy, d2 = ddx*ddx + ddy*ddy, rr = p.r*p.r;
-            if (d2 > rr) continue;
-            var zz = ccz + Math.sqrt(rr - d2);
-            if (zz > z){ z = zz; pr = p; nX = ddx/p.r; nY = ddy/p.r; nZ = (zz - ccz)/p.r; }
-          }
-          if (!pr) continue;
-          cov++;
-          var m3 = pr.m, cr, cg, cb, lumS;
-          if (m3 === MAT.lamp){ cr = 255; cg = 226; cb = 150; emit = true; lumS = 1.25; }
-          else {
-            var dif = nX*Lc[0] + nY*Lc[1] + nZ*Lc[2], d0 = dif > 0 ? dif : 0, nzp = nZ > 0 ? nZ : 0;
-            var hemi = .5 + .5*nY, ao = .8 + .2*hemi, amb = .6 + .4*hemi;
-            // lumière : soleil chaud, ombres froides, un peu de remplissage venant de la caméra
-            var lr = .52*amb + 1.0*d0 + .42*nzp, lg = .58*amb + .92*d0 + .4*nzp, lb2 = .86*amb + .76*d0 + .36*nzp;
-            cr = m3[0]*lr*ao; cg = m3[1]*lg*ao; cb = m3[2]*lb2*ao;
-            // reflet brillant (cuir, cheveux, peau, ceinture)
-            var hz = Lc[2] + 1, hl = Math.sqrt(Lc[0]*Lc[0] + Lc[1]*Lc[1] + hz*hz) || 1;
-            var sd = (nX*Lc[0] + nY*Lc[1] + nZ*hz)/hl;
-            if (sd > 0 && m3.ks){ var sp2 = Math.pow(sd, 26)*m3.ks*d0*255; cr += sp2; cg += sp2*.96; cb += sp2*.85; }
-            // contre-jour : liseré chaud sur les bords quand le soleil est derrière
-            var rim = Math.pow(1 - nZ, 2.2)*(.25 + .75*(Lc[2] < 0 ? -Lc[2] : 0))*(1 - Nn);
-            cr += 255*rim*.34; cg += 175*rim*.34; cb += 105*rim*.34;
-            // peau : un peu de rouge dans les zones à l'ombre
-            if (m3 === MAT.skin){ cr += 42*(1 - d0)*hemi; cg += 10*(1 - d0)*hemi; }
-            // lanterne : lumière chaude sur ce qui lui fait face, la nuit
-            if (Nn > .1 && lamp){
-              var dxl = lamp.xa - qx, dyl = lamp.ya - qy, dzl = lamp.za - z, dd = Math.sqrt(dxl*dxl + dyl*dyl + dzl*dzl) + .001;
-              var nl = (nX*dxl + nY*dyl + nZ*dzl)/dd, kk = Nn*1.1*(nl > 0 ? nl : 0)/(1 + (dd/.4)*(dd/.4));
-              cr += m3[0]*kk*1.1; cg += m3[1]*kk*.8; cb += m3[2]*kk*.45;
-            }
-            lumS = (.3*cr + .59*cg + .11*cb)/255;
-          }
-          // sous la surface de l'eau : bleuté, assombri, de plus en plus flou avec la profondeur
-          if (heroWade > .02){
-            var Yw = qy*cp + z*sp - .018*Math.sin(tt*3 + qx*9);
-            if (Yw < 0){
-              var dk = clamp(-Yw/.4, 0, 1), kw = .62 + .3*dk, dim = (1 - kw)*(1 - .4*dk);
-              cr = cr*dim + 38*kw; cg = cg*dim + 112*kw; cb = cb*dim + 168*kw;
-              lumS = ((.3*cr + .59*cg + .11*cb)/255)*.85;
-            }
-          }
-          sL += lumS;
-          sR += cr; sG += cg; sBl += cb;
-        }
-        if (cov < 1) continue;
-        // fond noir sous le personnage : il se détache du terrain
-        ctx.fillStyle = '#000';
-        ctx.fillRect(sxp - gw/2 - .3, sy - gh/2 - .3, gw + .6, gh + .6);
-        if (cov < 2 && !emit) continue;
-        var lumA = sL/cov, idx = clamp(Math.floor(lumA*1.15*9*(.75 + .25*cov/9)), 0, 9);
-        var kc = 1.22/cov;
-        ctx.fillStyle = rgb(sR*kc, sG*kc, sBl*kc);
-        ctx.fillText(emit && lumA > 1 ? '@' : HRAMP[idx], sxp, sy);
-      }
+    if (benchM){
+      var wox = (benchM.wi*cw + cw/2 - px)/ppm, woz = (benchM.wj*chh + chh/2 - py)/(ppm*sp);
+      benchPrims(mkAdd(prims, benchM.fa, 0, 0, wox, woz));
     }
+
+    rasterPrims(prims, bx, by, ppm, Nn, lamp, true, benchM ? 1.4 : .75, 2.05);
     if (heroWade > .05){
       ctx.font = 'bold ' + Math.max(6, fs*.8).toFixed(1) + 'px ' + FONT;
       ctx.fillStyle = 'rgb(200,232,245)';
@@ -712,10 +759,14 @@
       var jx = joy.x - joy.ox, jy = joy.y - joy.oy, jl = Math.sqrt(jx*jx + jy*jy), R0 = 60*S;
       if (jl > 8*S){ mag = clamp(jl/R0, 0, 1); dx = jx/jl; dy = jy/jl; }
     }
+    if (sitting){
+      if (mag > .15){ sitting = false; sitCool = 1.4; } else mag = 0;
+    }
+    if (sitCool > 0) sitCool -= dt;
     var moved = 0;
     if (mag > .05){
       var kd = kindAt(px,py), fac = (kd === 0 ? .5 : kd === 1 ? .55 : kd === 2 ? .9 : kd === 6 ? .7 : kd === 7 ? .65 : kd === 5 ? .9 : kd === 8 ? 1.1 : 1);
-      var v = 70*S*mag*(mag > .9 ? 1.45 : 1)*fac, nx = px + dx*v*dt, ny = py + dy*v*dt, ox = px, oy = py;
+      var v = 70*S*mag*(mag > .9 ? 1.45 : 1)*fac*(1 - .85*sitAmt), nx = px + dx*v*dt, ny = py + dy*v*dt, ox = px, oy = py;
       if (!solidAt(nx,py)) px = nx;
       if (!solidAt(px,ny)) py = ny;
       moved = Math.sqrt((px-ox)*(px-ox) + (py-oy)*(py-oy));
@@ -728,6 +779,37 @@
     var kw = kindAt(px,py);
     heroWade += ((kw === 0 ? 2.9 : (kw === 1 ? 1 : 0)) - heroWade)*Math.min(1, dt*4);
     swimPh += dt*(1.4 + 3.4*Math.min(1, heroAmp));
+
+    // bancs : on s'approche, on ne bouge plus, un petit rond se remplit (≈2 s), puis on s'assoit
+    if (sitting && sitBench){
+      var bo = sitBench, bcx = bo.wi*cw + cw/2, bcy = bo.wj*chh + chh/2;
+      var tgx2 = bcx + (-Math.sin(bo.fa)*sitU)*heroPpm, tgy2 = bcy + (Math.cos(bo.fa)*sitU)*heroPpm*SP;
+      px += (tgx2 - px)*Math.min(1, dt*6); py += (tgy2 - py)*Math.min(1, dt*6);
+      var dfb = bo.fa - face;
+      while (dfb > Math.PI) dfb -= 2*Math.PI; while (dfb < -Math.PI) dfb += 2*Math.PI;
+      face += dfb*Math.min(1, dt*8);
+    }
+    var nb = null, nbd = 1e9, nbU = 0, bi2;
+    if (!sitting && sitCool <= 0 && mag < .05 && heroWade < .3){
+      for (bi2=0;bi2<benchesVis.length;bi2++){
+        var bb = benchesVis[bi2], bcx2 = bb.wi*cw + cw/2, bcy2 = bb.wj*chh + chh/2;
+        var dxm = (px - bcx2)/heroPpm, dzm = (py - bcy2)/(heroPpm*SP);
+        var uu = -dxm*Math.sin(bb.fa) + dzm*Math.cos(bb.fa), vv = dxm*Math.cos(bb.fa) + dzm*Math.sin(bb.fa);
+        if (Math.abs(uu) < 1.2 && vv > -.3 && vv < 1.7 && uu*uu + vv*vv < nbd){ nbd = uu*uu + vv*vv; nb = bb; nbU = uu; }
+      }
+    }
+    if (nb){
+      loadP = Math.min(1, loadP + dt/2);
+      if (loadP >= 1){ sitting = true; sitBench = nb; sitU = clamp(nbU, -.5, .5); loadP = 0; benchPass = true; }
+    } else loadP = Math.max(0, loadP - dt*3);
+    sitAmt += ((sitting ? 1 : 0) - sitAmt)*Math.min(1, dt*3.2);
+    if (benchPass && !sitting && ovAt(px,py) !== 11) benchPass = false;
+    benchM = null;
+    if (sitBench && (sitting || sitAmt > .02)){
+      var mdx = (px - (sitBench.wi*cw + cw/2))/heroPpm, mdz = (py - (sitBench.wj*chh + chh/2))/(heroPpm*SP);
+      if (mdx*mdx + mdz*mdz < 1.7) benchM = sitBench;
+    }
+    if (!sitting && sitAmt < .02) sitBench = null;
     var spd = moved/Math.max(dt,.001);
     heroAmp += (clamp(spd/(52*S),0,1.1) - heroAmp)*Math.min(1, dt*9);
     heroRun += ((mag > .9 && moved > 0) ? 1 - heroRun : -heroRun)*Math.min(1, dt*6);
@@ -868,6 +950,7 @@
     }
 
     // ---- objets : collecte, ombres, puis tri du fond vers l'avant ----
+    benchesVis = [];
     var list = [], cA0 = (i0>>5) - 1, cA1 = ((i0+nc)>>5) + 1, cB0 = ((j0-4)>>5) - 1, cB1 = ((j0+nr+EX)>>5) + 1, lights = [], o;
     for (j=cB0;j<=cB1;j++) for (i=cA0;i<=cA1;i++){
       var chn = chunks.get((i + 32768)*65536 + (j + 32768));
@@ -883,6 +966,7 @@
         if (osy < -chh*24 || osy > H + chh*4) continue;
         o.sx = osx; o.sy = osy; o.key = o.wj + .5;
         list.push(o);
+        if (o.t === 4) benchesVis.push(o);
       }
     }
     var pObj = {t:9, key:py/chh};
@@ -897,7 +981,7 @@
       ctx.fillStyle = 'rgba(5,18,10,' + (.42*day) + ')';
       for (i=0;i<list.length;i++){
         o = list[i];
-        if (o.t === 2 || (o.t === 0 && o.st === 5) || (o.t === 9 && heroWade > .5)) continue;
+        if (o.t === 2 || o.t === 4 || (o.t === 0 && o.st === 5) || (o.t === 9 && heroWade > .5)) continue;
         var hgt = o.t === 0 ? (o.st === 6 ? o.ry : o.st === 1 ? o.ht + o.ry*.8 : o.ht + o.ry*1.3) : (o.t === 1 ? 16 : (o.t === 9 ? 10 : o.h));
         var rw = o.t === 0 ? (o.st === 1 ? 2 : (o.st === 6 ? o.rx : Math.min(o.rx,5))) : (o.t === 1 ? 10 : 0);
         var len = hgt*slen*.45, steps = Math.max(2, Math.round(len*1.2));
@@ -942,6 +1026,7 @@
       o = list[i];
       if (o.t === 9){
         toScreen(px, py, 0, left, top);
+        heroScr[0] = SX; heroScr[1] = SY;
         ctx.save(); ctx.transform(1, 0, -shx, 1, shx*SY, 0);
         lantern = drawHero(SX, SY, N);
         ctx.restore();
@@ -951,6 +1036,7 @@
         if (o.t === 0) drawTree(o, o.sx, o.sy, wind);
         else if (o.t === 1) drawCabin(o, o.sx, o.sy, N, dt);
         else if (o.t === 2) drawFire(o, o.sx, o.sy, tick2);
+        else if (o.t === 4){ if (o !== benchM) drawBench(o, o.sx, o.sy, N); }
         else drawStone(o, o.sx, o.sy);
         ctx.restore();
       }
@@ -1073,6 +1159,18 @@
     ctx.globalAlpha = 1;
 
     // nom du lieu, heure, aide, joystick
+    if (loadP > .01){
+      var lr = Math.max(7, heroPpm*.15), lcx = heroScr[0], lcy = heroScr[1] - heroPpm*1.75 - lr*1.8;
+      ctx.font = 'bold ' + Math.max(6, fs*.7).toFixed(1) + 'px ' + FONT;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (k=0;k<14;k++){
+        var aa = k/14*Math.PI*2 - Math.PI/2, on = (k + 1)/14 <= loadP + .0001;
+        ctx.globalAlpha = Math.min(1, loadP*5)*(on ? 1 : .45);
+        ctx.fillStyle = on ? 'rgb(255,205,110)' : 'rgb(210,210,200)';
+        ctx.fillText(on ? '@' : '.', lcx + Math.cos(aa)*lr, lcy + Math.sin(aa)*lr);
+      }
+      ctx.globalAlpha = 1;
+    }
     var kc = kindAt(px,py);
     if (kc !== 8 && NAMES[kc]){
       var nm = NAMES[kc];
